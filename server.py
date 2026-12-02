@@ -2873,7 +2873,6 @@ def cleanup_closed_statuses():
 # TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
 # =====================================================================
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
-@jwt_required()
 def download_upload(filename):
     if not supabase:
         return jsonify({'error': 'Supabase non configure'}), 500
