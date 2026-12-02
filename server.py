@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
 import logging
+
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('pdfminer').setLevel(logging.WARNING)
 logging.getLogger('pdfplumber').setLevel(logging.WARNING)
@@ -97,7 +98,6 @@ IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "3"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "120"))
 
-
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
@@ -160,7 +160,6 @@ def initialize_ia_clients():
         IA_ANALYSE_ACTIVE = False
         logger.warning("⚠️ AUCUN MODELE IA DISPONIBLE")
 
-
 initialize_ia_clients()
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "5")))
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
@@ -190,7 +189,6 @@ CORS(app, resources={
     }
 })
 
-
 @app.after_request
 def after_request(response):
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With')
@@ -199,7 +197,6 @@ def after_request(response):
     if request.method == 'OPTIONS':
         response.status_code = 204
     return response
-
 
 @app.route('/', methods=['GET', 'HEAD'])
 def health_check():
@@ -220,7 +217,6 @@ def health_check():
         }
     }), 200
 
-
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
 jwt = JWTManager(app)
@@ -240,10 +236,8 @@ app.config['SMTP_USE_TLS'] = os.getenv('SMTP_USE_TLS', 'true').lower() == 'true'
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'txt'}
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
 
-
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-
 
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
@@ -259,7 +253,6 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     except Exception as e:
         logger.error(f"Upload error: {e}")
         return None
-
 
 def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BASE_DELAY, max_delay=DOWNLOAD_MAX_DELAY):
     def decorator(func):
@@ -286,7 +279,6 @@ def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BAS
         return wrapper
     return decorator
 
-
 @retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES)
 def download_file_from_supabase_robust(blob_name):
     if not supabase:
@@ -298,7 +290,6 @@ def download_file_from_supabase_robust(blob_name):
         except Exception as e:
             logger.error(f"Erreur telechargement {blob_name}: {e}")
             raise
-
 
 def download_file_from_supabase(blob_name):
     if not supabase:
@@ -313,7 +304,6 @@ def download_file_from_supabase(blob_name):
         logger.error(f"Download error: {e}")
         return None
 
-
 def get_signed_url(blob_name, expiration_minutes=60):
     if not supabase:
         return None
@@ -323,7 +313,6 @@ def get_signed_url(blob_name, expiration_minutes=60):
     except Exception as e:
         logger.error(f"Signed URL error: {e}")
         return None
-
 
 def send_email(to_email, subject, body):
     import requests
@@ -351,17 +340,14 @@ def send_email(to_email, subject, body):
     except Exception:
         return False
 
-
 def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode()).hexdigest()
-
 
 def normalize_spaces(text):
     if not text:
         return ""
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
-
 
 def normalize_unicode(text):
     if not text:
@@ -371,11 +357,9 @@ def normalize_unicode(text):
     text = re.sub(r'[\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000]', ' ', text)
     return text.strip()
 
-
 MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
-
 
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
@@ -422,7 +406,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
     return text.strip() if text.strip() else ""
-
 
 def extract_text_from_docx_robust(file_bytes):
     if not DOCX_AVAILABLE:
@@ -482,7 +465,6 @@ def extract_text_from_docx_robust(file_bytes):
         logger.warning(f"Extraction brute echouee: {e}")
     return ""
 
-
 def extract_text_from_txt(file_bytes):
     if CHARDET_AVAILABLE:
         try:
@@ -504,7 +486,6 @@ def extract_text_from_txt(file_bytes):
             continue
     return ""
 
-
 def extract_text_robust_from_bytes(file_bytes, filename):
     if not file_bytes:
         return ""
@@ -521,7 +502,6 @@ def extract_text_robust_from_bytes(file_bytes, filename):
         logger.info(f"Extraction TXT {filename}: {len(text)} caracteres")
     return text.strip() if text.strip() else ""
 
-
 def init_recruteur():
     try:
         if supabase:
@@ -534,7 +514,6 @@ def init_recruteur():
                 }).execute()
     except Exception as e:
         logger.warning(f"Erreur initialisation recruteur : {e}")
-
 
 init_recruteur()
 
@@ -561,18 +540,14 @@ POSTES = [
     "Charge(e) d'Administration de Credit"
 ]
 
-# POSTES ACTIFS : seul le poste MRC est ouvert aux candidatures et analyses automatiques
 POSTES_ACTIFS = [
     "Chef de Division MRC (Multinationale et Regionale Corporate)"
 ]
 
-# POSTES CLOTURES : tous les autres
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
-
 
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
-
 
 # =====================================================================
 # GRILLES D'EVALUATION
@@ -782,7 +757,7 @@ GRILLE["Responsable Administration de Credit"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
+    "seuils": {"prioritaire": 10, "potentiel": 7},
     "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
@@ -820,7 +795,7 @@ GRILLE["Analyste Credit CCB"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
@@ -857,7 +832,7 @@ GRILLE["Archiviste (Administration Credit)"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
+    "seuils": {"prioritaire": 6, "potentiel": 4},
     "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
@@ -896,7 +871,7 @@ GRILLE["Senior Finance Officer"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
@@ -924,6 +899,7 @@ GRILLE["Market Risk Officer"] = {
         "Experience uniquement en risque de credit",
         "CV sans mention des outils et methodes"
     ],
+    "seuils": {"prioritaire": 7, "potentiel": 5},
     "scores_max": {
         "experience_risque": 3,
         "management": 1,
@@ -934,7 +910,6 @@ GRILLE["Market Risk Officer"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
@@ -963,6 +938,7 @@ GRILLE["IT Reseau & Infrastructure"] = {
         "Experience uniquement en support sans administration",
         "CV sans mention des technologies maitrisees"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_it": 3,
         "management": 2,
@@ -973,7 +949,6 @@ GRILLE["IT Reseau & Infrastructure"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
@@ -1002,6 +977,7 @@ GRILLE["Auditeur interne"] = {
         "Experience uniquement en comptabilite sans audit",
         "CV sans mention des missions d'audit"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_audit": 3,
         "management": 2,
@@ -1012,7 +988,6 @@ GRILLE["Auditeur interne"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
@@ -1041,6 +1016,7 @@ GRILLE["Chef service controle des engagements"] = {
         "Experience uniquement en analyse sans controle",
         "CV sans mention des indicateurs de suivi"
     ],
+    "seuils": {"prioritaire": 10, "potentiel": 7},
     "scores_max": {
         "experience_credit": 3,
         "management": 3,
@@ -1051,7 +1027,6 @@ GRILLE["Chef service controle des engagements"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
@@ -1080,6 +1055,7 @@ GRILLE["Chef service IT (maintenance/support)"] = {
         "Experience uniquement en developpement sans maintenance",
         "CV sans mention des outils de gestion"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_it": 3,
         "management": 3,
@@ -1090,7 +1066,6 @@ GRILLE["Chef service IT (maintenance/support)"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
@@ -1121,6 +1096,7 @@ GRILLE["Chef service finance"] = {
         "Experience uniquement en comptabilite sans reporting",
         "CV sans mention des outils et methodes"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_finance": 3,
         "management": 3,
@@ -1131,7 +1107,6 @@ GRILLE["Chef service finance"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
@@ -1162,6 +1137,7 @@ GRILLE["Chef service risques de marche"] = {
         "Experience uniquement en risque de credit",
         "CV sans mention des methodes de calcul"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_risque": 3,
         "management": 3,
@@ -1172,7 +1148,6 @@ GRILLE["Chef service risques de marche"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
@@ -1203,6 +1178,7 @@ GRILLE["Chef service reporting reglementaire"] = {
         "Experience uniquement en reporting interne",
         "CV sans mention des normes et reglementations"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_reporting": 3,
         "management": 3,
@@ -1213,7 +1189,6 @@ GRILLE["Chef service reporting reglementaire"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
@@ -1242,6 +1217,7 @@ GRILLE["Chef de Section Compensation"] = {
         "Experience uniquement en back-office sans supervision",
         "CV sans mention des systemes utilises"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_operations": 3,
         "management": 3,
@@ -1252,7 +1228,6 @@ GRILLE["Chef de Section Compensation"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
@@ -1280,6 +1255,7 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
         "Experience uniquement en recouvrement",
         "CV sans precision sur les types de credits traites"
     ],
+    "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {
         "experience_credit": 3,
         "management": 0,
@@ -1290,15 +1266,10 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
         "certification": 1
     },
     "regles_metier": [],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
     "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
 }
 
-
-# =====================================================================
-# UTILITAIRES D'ANALYSE
-# =====================================================================
 def parse_json_robust(result_text):
     import re as re_json
     if not result_text:
@@ -1342,7 +1313,6 @@ def parse_json_robust(result_text):
             logger.error("❌ Aucun JSON trouve dans la reponse")
             return None
 
-
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try:
         s = float(score) if score is not None else 0
@@ -1361,7 +1331,6 @@ def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=N
     else:
         return "Rejet"
 
-
 def get_statut_from_decision(decision, flags_elim=None):
     if flags_elim and len(flags_elim) > 0:
         return "rejete"
@@ -1374,7 +1343,6 @@ def get_statut_from_decision(decision, flags_elim=None):
     else:
         return "rejete"
 
-
 def sort_candidats(candidats):
     statut_order = {'retenu': 0, 'entretien': 1, 'en_attente': 2, 'rejete': 3}
     def get_score(candidat):
@@ -1386,7 +1354,6 @@ def sort_candidats(candidats):
         statut_order.get(x.get('statut', 'en_attente'), 99),
         -get_score(x)
     ))
-
 
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
@@ -1516,7 +1483,6 @@ INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate."""
     return system_prompt, user_message
 
-
 def call_ia_model(client, model, system_prompt, user_message):
     try:
         is_nemotron = "nemotron" in model.lower()
@@ -1562,7 +1528,6 @@ def call_ia_model(client, model, system_prompt, user_message):
     except Exception as e:
         logger.warning(f"⚠️ Erreur avec ce modele: {e}")
         return None
-
 
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
@@ -1709,7 +1674,6 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     }
     return result
 
-
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
         if not force and not is_poste_actif(poste):
@@ -1831,10 +1795,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             except:
                 pass
 
-
-# =====================================================================
-# GENERATION DES RAPPORTS (Excel / PDF / CSV / Word)
-# =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
         return None
@@ -2022,7 +1982,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         traceback.print_exc()
         return None
 
-
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
     if not REPORTLAB_AVAILABLE:
         return None
@@ -2159,7 +2118,6 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
         traceback.print_exc()
         return None
 
-
 def generate_csv_report_enhanced(candidats, poste_filter=""):
     sorted_candidats = sort_candidats(candidats)
     output = io.StringIO()
@@ -2202,7 +2160,6 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
         ])
         rank += 1
     return output.getvalue()
-
 
 def generate_word_report_enhanced(candidats, poste_filter=""):
     if not DOCX_AVAILABLE:
@@ -2322,7 +2279,6 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
         logger.error(f"Erreur generation Word: {e}")
         return None
 
-
 # =====================================================================
 # ROUTES API
 # =====================================================================
@@ -2330,11 +2286,9 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
 def get_postes():
     return jsonify({"postes": POSTES, "postes_actifs": POSTES_ACTIFS, "postes_clotures": POSTES_CLOTURES}), 200
 
-
 @app.route('/api/postes/actifs', methods=['GET'])
 def get_postes_actifs():
     return jsonify(POSTES_ACTIFS), 200
-
 
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
@@ -2342,7 +2296,6 @@ def get_grille(poste):
     if not g:
         return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
     return jsonify(g), 200
-
 
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 def login():
@@ -2369,7 +2322,6 @@ def login():
         except Exception as e:
             logger.error(f"Erreur login: {e}")
     return jsonify({'error': 'Identifiants incorrects'}), 401
-
 
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
@@ -2484,7 +2436,6 @@ L'equipe RecrutBank"""
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
-
 @app.route('/api/candidats/statut/<token>', methods=['GET'])
 def get_statut(token):
     if supabase:
@@ -2494,7 +2445,6 @@ def get_statut(token):
             hidden = {'cv_filename', 'lettre_filename', 'attestation_filenames', 'checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown'}
             return jsonify({k: v for k, v in data.items() if k not in hidden}), 200
     return jsonify({'error': 'Candidature introuvable'}), 404
-
 
 @app.route('/api/recruteur/stats', methods=['GET'])
 @jwt_required()
@@ -2515,7 +2465,6 @@ def get_stats():
         counts[p] = counts.get(p, 0) + 1
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
     return jsonify(stats), 200
-
 
 @app.route('/api/recruteur/postes/stats', methods=['GET'])
 @jwt_required()
@@ -2551,7 +2500,6 @@ def get_postes_stats():
             'eligible_reanalyse': False
         }
     }), 200
-
 
 @app.route('/api/recruteur/candidats', methods=['GET'])
 @jwt_required()
@@ -2598,7 +2546,6 @@ def list_candidats():
     result = sort_candidats(result)
     return jsonify(result), 200
 
-
 @app.route('/api/recruteur/candidats/<token>', methods=['GET'])
 @jwt_required()
 def get_candidat_detail(token):
@@ -2621,7 +2568,6 @@ def get_candidat_detail(token):
             except Exception:
                 pass
     return jsonify(data), 200
-
 
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
 @jwt_required()
@@ -2650,7 +2596,6 @@ def update_candidat(token):
         update_data["decision"] = "Entretien - Decision du recruteur"
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
-
 
 @app.route('/api/recruteur/candidats/<token>/analyze', methods=['POST'])
 @jwt_required()
@@ -2689,7 +2634,6 @@ def trigger_analyze(token):
         'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
     }), 202
 
-
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
 @jwt_required()
 def get_reanalyze_status():
@@ -2720,7 +2664,6 @@ def get_reanalyze_status():
     except Exception as e:
         logger.error(f"Erreur reanalyze-status: {e}")
         return jsonify({'error': str(e)}), 500
-
 
 @app.route('/api/recruteur/reanalyze-one/<token>', methods=['POST'])
 @jwt_required()
@@ -2754,7 +2697,6 @@ def reanalyze_one_candidate(token):
     except Exception as e:
         logger.error(f"Erreur reanalyze-one: {e}")
         return jsonify({'error': str(e)}), 500
-
 
 @app.route('/api/recruteur/reanalyze-all', methods=['POST'])
 @jwt_required()
@@ -2830,7 +2772,6 @@ def reanalyze_all_candidates():
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
-
 
 @app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
 @jwt_required()
@@ -2911,7 +2852,6 @@ def reanalyze_by_poste(poste):
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
-
 @app.route('/api/recruteur/cleanup-closed', methods=['POST'])
 @jwt_required()
 def cleanup_closed_statuses():
@@ -2929,10 +2869,45 @@ def cleanup_closed_statuses():
         'postes_concernes': POSTES_CLOTURES
     }), 200
 
+# =====================================================================
+# TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
+# =====================================================================
+@app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
+@jwt_required()
+def download_upload(filename):
+    if not supabase:
+        return jsonify({'error': 'Supabase non configure'}), 500
+    
+    try:
+        # Télécharger le fichier depuis Supabase Storage
+        file_bytes = download_file_from_supabase_robust(filename)
+        
+        if not file_bytes:
+            return jsonify({'error': 'Fichier introuvable'}), 404
+        
+        # Déterminer le type MIME selon l'extension
+        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+        mimetype = 'application/octet-stream'
+        if ext == 'pdf':
+            mimetype = 'application/pdf'
+        elif ext == 'docx':
+            mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        elif ext == 'doc':
+            mimetype = 'application/msword'
+        elif ext == 'txt':
+            mimetype = 'text/plain'
+        
+        # Renvoyer le fichier au navigateur
+        return send_file(
+            io.BytesIO(file_bytes),
+            mimetype=mimetype,
+            as_attachment=False,  # False pour afficher dans le navigateur, True pour télécharger
+            download_name=filename
+        )
+    except Exception as e:
+        logger.error(f"Erreur telechargement upload {filename}: {e}")
+        return jsonify({'error': str(e)}), 500
 
-# =====================================================================
-# EXPORT (Excel / PDF / CSV / Word)
-# =====================================================================
 @app.route('/api/recruteur/export/<fmt>', methods=['GET'])
 @jwt_required()
 def export_candidates(fmt):
@@ -3047,7 +3022,6 @@ def export_candidates(fmt):
         traceback.print_exc()
         logger.error(f"Erreur export: {e}")
         return jsonify({'error': str(e)}), 500
-
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
