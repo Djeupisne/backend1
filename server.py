@@ -154,7 +154,7 @@ def initialize_ia_clients():
         IA_ANALYSE_ACTIVE = True
         logger.info(f"✅ {len(ACTIVE_MODELS)} modele(s) IA actif(s):")
         for m in ACTIVE_MODELS:
-            supports = "🧠" if m.get("supports_reasoning", False) and OPENROUTER_REASONING_ENABLED else "📝"
+            supports = "[LOGIQUE]" if m.get("supports_reasoning", False) and OPENROUTER_REASONING_ENABLED else "[STANDARD]"
             logger.info(f"   {supports} {m['name']} ({m['model']})")
     else:
         IA_ANALYSE_ACTIVE = False
@@ -1804,173 +1804,118 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
 
         ws = wb.active
         ws.title = "Candidats"
+        ws.sheet_view.showGridLines = False
 
-        header_font = Font(bold=True, size=11, color="FFFFFF", name='Segoe UI')
-        header_fill = PatternFill(start_color="0d47a1", end_color="0d47a1", fill_type="solid")
-        header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        cell_alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        center_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        number_alignment = Alignment(horizontal="center", vertical="center")
+        bg_dark = "1E293B"
+        text_white = "F8FAFC"
+        accent_blue = "3B82F6"
 
-        thin_border = Border(
-            left=Side(style='thin', color='1565c0'),
-            right=Side(style='thin', color='1565c0'),
-            top=Side(style='thin', color='1565c0'),
-            bottom=Side(style='thin', color='1565c0')
-        )
+        for row in ws.iter_rows(min_row=1, max_row=300, min_col=1, max_col=15):
+            for cell in row:
+                cell.fill = PatternFill(start_color=bg_dark, end_color=bg_dark, fill_type="solid")
+                cell.font = Font(color=text_white, name="Segoe UI")
 
-        headers = [
-            "Rang", "N° Dossier", "Nom", "Prénom", "Email", "Téléphone",
-            "Poste", "Statut", "Score", "Décision",
-            "Points Forts", "Points de Vigilance", "Synthèse", "Motifs"
-        ]
-        col_widths = [5, 12, 18, 18, 25, 15, 30, 14, 8, 22, 35, 35, 40, 35]
+        headers = ["Rang", "N°", "Candidat", "Email", "Poste", "Statut", "Score", "Décision", "Synthèse", "Motifs"]
+        col_widths = [6, 8, 30, 30, 30, 15, 10, 25, 50, 50]
 
         for col, header in enumerate(headers, 1):
             cell = ws.cell(row=1, column=col, value=header)
-            cell.font = header_font
-            cell.fill = header_fill
-            cell.alignment = header_alignment
-            cell.border = thin_border
+            cell.font = Font(bold=True, size=11, color="FFFFFF", name="Segoe UI")
+            cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
+            cell.alignment = Alignment(horizontal="center", vertical="center")
             ws.column_dimensions[get_column_letter(col)].width = col_widths[col-1]
 
+        ws.row_dimensions[1].height = 30
+
         row_idx = 2
-        rank = 1
-        for c in sorted_candidats:
-            score_breakdown = c.get('score_breakdown_parsed', {})
+        for rank, c in enumerate(sorted_candidats, 1):
             analyse_details = c.get('analyse_details_parsed', {})
+            score_breakdown = c.get('score_breakdown_parsed', {})
             points_forts = analyse_details.get('points_forts', []) or score_breakdown.get('points_forts', [])
             points_vigilance = analyse_details.get('points_vigilance', []) or score_breakdown.get('points_vigilance', [])
             synthese = analyse_details.get('synthese_recruteur', '') or c.get('synthese', '')
+            flags_elim = analyse_details.get('flags_eliminatoires', [])
+
             statut = c.get('statut', 'en_attente')
-            decision = c.get('decision', '')
-            flags_elim = analyse_details.get('flags_eliminatoires', []) or score_breakdown.get('flags_eliminatoires', [])
+            statut_visual = "[EN ATTENTE]"
+            if statut == "retenu": statut_visual = "[RETENU]"
+            elif statut == "entretien": statut_visual = "[ENTRETIEN]"
+            elif statut == "rejete": statut_visual = "[REJETE]"
 
             motif_parts = []
-            if flags_elim:
-                motif_parts.append(f"CRITÈRES ÉLIMINATOIRES: {', '.join(flags_elim[:3])}")
-            if points_vigilance:
-                motif_parts.append(f"POINTS DE VIGILANCE: {', '.join(points_vigilance[:2])}")
-            if points_forts:
-                motif_parts.append(f"POINTS FORTS: {', '.join(points_forts[:2])}")
-            if synthese:
-                motif_parts.append(f"SYNTHÈSE: {synthese[:150]}")
-
+            if flags_elim: motif_parts.append(f"ELIMINATOIRE: {', '.join(flags_elim[:2])}")
+            if points_vigilance: motif_parts.append(f"VIGILANCE: {', '.join(points_vigilance[:2])}")
+            if points_forts: motif_parts.append(f"FORTS: {', '.join(points_forts[:2])}")
             motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
 
             try:
                 score = float(c.get('score', 0))
-            except (ValueError, TypeError):
+            except:
                 score = 0.0
 
-            ws.cell(row=row_idx, column=1, value=rank).alignment = number_alignment
-            ws.cell(row=row_idx, column=2, value=c.get('numero_dossier', '')).alignment = center_alignment
-            ws.cell(row=row_idx, column=3, value=c.get('nom', '')).alignment = cell_alignment
-            ws.cell(row=row_idx, column=4, value=c.get('prenom', '')).alignment = cell_alignment
-            ws.cell(row=row_idx, column=5, value=c.get('email', '')).alignment = cell_alignment
-            ws.cell(row=row_idx, column=6, value=c.get('telephone', '')).alignment = cell_alignment
-            ws.cell(row=row_idx, column=7, value=c.get('poste', '')).alignment = cell_alignment
-            ws.cell(row=row_idx, column=8, value=statut.upper()).alignment = center_alignment
-            ws.cell(row=row_idx, column=9, value=score).alignment = center_alignment
-            ws.cell(row=row_idx, column=10, value=decision).alignment = cell_alignment
-            ws.cell(row=row_idx, column=11, value=", ".join(points_forts[:3]) if points_forts else '').alignment = cell_alignment
-            ws.cell(row=row_idx, column=12, value=", ".join(points_vigilance[:3]) if points_vigilance else '').alignment = cell_alignment
-            ws.cell(row=row_idx, column=13, value=synthese[:250] if synthese else '').alignment = cell_alignment
-            ws.cell(row=row_idx, column=14, value=motif).alignment = cell_alignment
+            row_data = [
+                rank, c.get('numero_dossier', ''), f"{c.get('nom', '')} {c.get('prenom', '')}",
+                c.get('email', ''), c.get('poste', ''), statut_visual, score,
+                c.get('decision', ''), synthese[:200] + "..." if len(synthese) > 200 else synthese, motif
+            ]
 
-            if statut == 'retenu':
-                fill_color = PatternFill(start_color="e8f5e9", end_color="e8f5e9", fill_type="solid")
-            elif statut == 'entretien':
-                fill_color = PatternFill(start_color="fff3e0", end_color="fff3e0", fill_type="solid")
-            elif statut == 'rejete':
-                fill_color = PatternFill(start_color="ffebee", end_color="ffebee", fill_type="solid")
-            else:
-                fill_color = PatternFill(start_color="f5f5f5", end_color="f5f5f5", fill_type="solid")
+            for col_idx, val in enumerate(row_data, 1):
+                cell = ws.cell(row=row_idx, column=col_idx, value=val)
+                cell.font = Font(color=text_white, name="Segoe UI", size=10)
+                cell.alignment = Alignment(vertical="center", wrap_text=True)
 
-            for col in range(1, len(headers) + 1):
-                cell = ws.cell(row=row_idx, column=col)
-                cell.border = thin_border
-                cell.fill = fill_color
+                if col_idx == 6:
+                    if "RETENU" in statut_visual:
+                        cell.fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
+                        cell.font = Font(color="10B981", bold=True, name="Segoe UI")
+                    elif "ENTRETIEN" in statut_visual:
+                        cell.fill = PatternFill(start_color="78350F", end_color="78350F", fill_type="solid")
+                        cell.font = Font(color="F59E0B", bold=True, name="Segoe UI")
+                    elif "REJETE" in statut_visual:
+                        cell.fill = PatternFill(start_color="7F1D1D", end_color="7F1D1D", fill_type="solid")
+                        cell.font = Font(color="EF4444", bold=True, name="Segoe UI")
+                    else:
+                        cell.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+                        cell.font = Font(color="3B82F6", bold=True, name="Segoe UI")
 
+                if col_idx in [1, 2, 7]:
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+
+            ws.row_dimensions[row_idx].height = 35
             row_idx += 1
-            rank += 1
-
-        total_row = row_idx
-        if len(sorted_candidats) > 0:
-            total_cell = ws.cell(row=total_row, column=1, value=f"Total: {len(sorted_candidats)} candidats")
-            total_cell.font = Font(bold=True, size=12, color="0d47a1", name='Segoe UI')
-            ws.merge_cells(start_row=total_row, start_column=1, end_row=total_row, end_column=3)
-            total_cell.alignment = Alignment(horizontal="left", vertical="center")
 
         ws_stats = wb.create_sheet("Statistiques")
-        title_cell = ws_stats.cell(row=1, column=1, value="📊 STATISTIQUES DES CANDIDATURES")
-        title_cell.font = Font(bold=True, size=16, color="0d47a1", name='Segoe UI')
+        ws_stats.sheet_view.showGridLines = False
+
+        for row in ws_stats.iter_rows(min_row=1, max_row=20, min_col=1, max_col=4):
+            for cell in row:
+                cell.fill = PatternFill(start_color=bg_dark, end_color=bg_dark, fill_type="solid")
+
+        title_cell = ws_stats.cell(row=1, column=1, value="TABLEAU DE BORD")
+        title_cell.font = Font(bold=True, size=18, color=accent_blue, name="Segoe UI")
         ws_stats.merge_cells(start_row=1, start_column=1, end_row=1, end_column=4)
         title_cell.alignment = Alignment(horizontal="center", vertical="center")
 
         stats_data = [
-            ["Indicateur", "Valeur"],
-            ["Total candidats", len(sorted_candidats)],
+            ["Total Candidats", len(sorted_candidats)],
             ["Retenus", sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')],
             ["Entretien", sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')],
-            ["En attente", sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')],
             ["Rejetés", sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')],
-            ["Score moyen", f"{sum(float(c.get('score', 0)) for c in sorted_candidats) / max(1, len(sorted_candidats)):.2f}"],
-            ["Score max", max([float(c.get('score', 0)) for c in sorted_candidats]) if sorted_candidats else 0],
-            ["Score min", min([float(c.get('score', 0)) for c in sorted_candidats]) if sorted_candidats else 0],
+            ["En attente", sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')],
         ]
 
-        for i, row_data in enumerate(stats_data, 3):
-            for j, val in enumerate(row_data, 1):
-                cell = ws_stats.cell(row=i, column=j, value=val)
-                if i == 3:
-                    cell.font = Font(bold=True, color="ffffff")
-                    cell.fill = PatternFill(start_color="1565c0", end_color="1565c0", fill_type="solid")
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
-                else:
-                    if j == 1:
-                        cell.font = Font(bold=True)
-                    cell.alignment = Alignment(horizontal="left" if j == 1 else "center", vertical="center")
+        for i, (label, val) in enumerate(stats_data, 3):
+            cell_label = ws_stats.cell(row=i, column=1, value=label)
+            cell_label.font = Font(bold=True, color=text_white, name="Segoe UI")
+            cell_label.fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
+
+            cell_val = ws_stats.cell(row=i, column=2, value=val)
+            cell_val.font = Font(bold=True, color=accent_blue, name="Segoe UI", size=12)
+            cell_val.alignment = Alignment(horizontal="center")
+            cell_val.fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
 
         ws_stats.column_dimensions['A'].width = 25
         ws_stats.column_dimensions['B'].width = 15
-
-        ws_scores = wb.create_sheet("Détail des scores")
-        score_headers = ["Rang", "N° Dossier", "Nom", "Prénom", "Score", "Décision", "Statut"]
-        score_col_widths = [5, 12, 18, 18, 8, 22, 14]
-
-        for col, header in enumerate(score_headers, 1):
-            cell = ws_scores.cell(row=1, column=col, value=header)
-            cell.font = Font(bold=True, color="ffffff")
-            cell.fill = PatternFill(start_color="0d47a1", end_color="0d47a1", fill_type="solid")
-            cell.alignment = Alignment(horizontal="center", vertical="center")
-            ws_scores.column_dimensions[get_column_letter(col)].width = score_col_widths[col-1]
-
-        row_idx = 2
-        for rank, c in enumerate(sorted_candidats, 1):
-            try:
-                score = float(c.get('score', 0))
-            except (ValueError, TypeError):
-                score = 0.0
-            ws_scores.cell(row=row_idx, column=1, value=rank).alignment = number_alignment
-            ws_scores.cell(row=row_idx, column=2, value=c.get('numero_dossier', '')).alignment = center_alignment
-            ws_scores.cell(row=row_idx, column=3, value=c.get('nom', '')).alignment = cell_alignment
-            ws_scores.cell(row=row_idx, column=4, value=c.get('prenom', '')).alignment = cell_alignment
-            ws_scores.cell(row=row_idx, column=5, value=score).alignment = number_alignment
-
-            if score >= 11:
-                color_fill = PatternFill(start_color="c8e6c9", end_color="c8e6c9", fill_type="solid")
-            elif score >= 7:
-                color_fill = PatternFill(start_color="fff9c4", end_color="fff9c4", fill_type="solid")
-            else:
-                color_fill = PatternFill(start_color="ffcdd2", end_color="ffcdd2", fill_type="solid")
-
-            for col in range(1, 8):
-                ws_scores.cell(row=row_idx, column=col).fill = color_fill
-
-            ws_scores.cell(row=row_idx, column=6, value=c.get('decision', '')).alignment = cell_alignment
-            ws_scores.cell(row=row_idx, column=7, value=c.get('statut', 'en_attente').upper()).alignment = center_alignment
-            row_idx += 1
 
         buf = io.BytesIO()
         wb.save(buf)
@@ -1978,9 +1923,52 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         return buf
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
-        import traceback
-        traceback.print_exc()
         return None
+
+def generate_csv_report_enhanced(candidats, poste_filter=""):
+    sorted_candidats = sort_candidats(candidats)
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=';', quoting=csv.QUOTE_MINIMAL)
+
+    headers = ["Rang", "N° Dossier", "Nom", "Prénom", "Email", "Téléphone", "Poste", "Statut", "Score", "Décision", "Synthèse", "Motifs"]
+    writer.writerow(headers)
+
+    for rank, c in enumerate(sorted_candidats, 1):
+        analyse_details = c.get('analyse_details_parsed', {})
+        points_forts = analyse_details.get('points_forts', [])
+        points_vigilance = analyse_details.get('points_vigilance', [])
+        synthese = analyse_details.get('synthese_recruteur', '')
+        flags_elim = analyse_details.get('flags_eliminatoires', [])
+
+        statut = c.get('statut', 'en_attente')
+        statut_visual = "[EN ATTENTE]"
+        if statut == "retenu": statut_visual = "[RETENU]"
+        elif statut == "entretien": statut_visual = "[ENTRETIEN]"
+        elif statut == "rejete": statut_visual = "[REJETE]"
+
+        motif_parts = []
+        if flags_elim: motif_parts.append(f"ELIMINATOIRE: {', '.join(flags_elim[:2])}")
+        if points_vigilance: motif_parts.append(f"VIGILANCE: {', '.join(points_vigilance[:2])}")
+        if points_forts: motif_parts.append(f"FORTS: {', '.join(points_forts[:2])}")
+
+        motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
+        synthese_courte = (synthese[:150] + "...") if len(synthese) > 150 else synthese
+
+        writer.writerow([
+            rank,
+            c.get('numero_dossier', ''),
+            c.get('nom', ''),
+            c.get('prenom', ''),
+            c.get('email', ''),
+            c.get('telephone', ''),
+            c.get('poste', ''),
+            statut_visual,
+            c.get('score', 0),
+            c.get('decision', ''),
+            synthese_courte,
+            motif
+        ])
+    return output.getvalue()
 
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
     if not REPORTLAB_AVAILABLE:
@@ -1991,17 +1979,16 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
         doc = SimpleDocTemplate(buf, pagesize=landscape(A4), rightMargin=1.0*cm, leftMargin=1.0*cm, topMargin=1.5*cm, bottomMargin=1.5*cm)
         styles = getSampleStyleSheet()
 
-        title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=16, textColor=colors.HexColor('#0d47a1'), alignment=TA_CENTER, spaceAfter=4, fontName='Helvetica-Bold')
-        subtitle_style = ParagraphStyle('CustomSubtitle', parent=styles['Normal'], fontSize=9, textColor=colors.HexColor('#666666'), alignment=TA_CENTER, spaceAfter=8)
-        header_style = ParagraphStyle('CustomHeader', parent=styles['Normal'], fontSize=7, textColor=colors.whitesmoke, alignment=TA_CENTER, backColor=colors.HexColor('#0d47a1'), fontName='Helvetica-Bold')
-        cell_style = ParagraphStyle('CustomCell', parent=styles['Normal'], fontSize=6, alignment=TA_LEFT, leading=8)
-        cell_center = ParagraphStyle('CustomCellCenter', parent=styles['Normal'], fontSize=6, alignment=TA_CENTER, leading=8)
-        stats_style = ParagraphStyle('StatsStyle', parent=styles['Normal'], fontSize=9, alignment=TA_CENTER, textColor=colors.HexColor('#1a3a5c'), fontName='Helvetica-Bold')
+        title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=20, textColor=colors.HexColor('#3B82F6'), alignment=TA_CENTER, spaceAfter=4, fontName='Helvetica-Bold')
+        subtitle_style = ParagraphStyle('CustomSubtitle', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#64748B'), alignment=TA_CENTER, spaceAfter=15)
+        header_style = ParagraphStyle('CustomHeader', parent=styles['Normal'], fontSize=8, textColor=colors.whitesmoke, alignment=TA_CENTER, backColor=colors.HexColor('#1E293B'), fontName='Helvetica-Bold')
+        cell_style = ParagraphStyle('CustomCell', parent=styles['Normal'], fontSize=7, alignment=TA_LEFT, leading=9)
+        cell_center = ParagraphStyle('CustomCellCenter', parent=styles['Normal'], fontSize=7, alignment=TA_CENTER, leading=9)
+        stats_style = ParagraphStyle('StatsStyle', parent=styles['Normal'], fontSize=10, alignment=TA_CENTER, textColor=colors.HexColor('#1E293B'), fontName='Helvetica-Bold')
 
         story = []
-        story.append(Paragraph("📊 RAPPORT DE CANDIDATURES", title_style))
-        story.append(Paragraph(f"Poste: {poste_filter if poste_filter else 'Tous les postes'} | Genere le {datetime.datetime.now().strftime('%d/%m/%Y a %H:%M')}", subtitle_style))
-        story.append(Spacer(1, 0.2*cm))
+        story.append(Paragraph("RAPPORT DE CANDIDATURES", title_style))
+        story.append(Paragraph(f"Poste: {poste_filter if poste_filter else 'Tous les postes'} | Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')}", subtitle_style))
 
         total = len(sorted_candidats)
         retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
@@ -2011,20 +1998,20 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
 
         stats_text = f"<b>Total:</b> {total}   |   <b>Retenus:</b> {retenus}   |   <b>Entretien:</b> {entretien}   |   <b>En attente:</b> {en_attente}   |   <b>Rejetés:</b> {rejetes}"
         story.append(Paragraph(stats_text, stats_style))
-        story.append(Spacer(1, 0.3*cm))
+        story.append(Spacer(1, 0.5*cm))
 
         if not sorted_candidats:
-            story.append(Paragraph("Aucun candidat trouve.", styles['Normal']))
+            story.append(Paragraph("Aucun candidat trouvé.", styles['Normal']))
         else:
             data = [[
                 Paragraph("<b>Rang</b>", header_style),
                 Paragraph("<b>N°</b>", header_style),
                 Paragraph("<b>Nom</b>", header_style),
-                Paragraph("<b>Prenom</b>", header_style),
+                Paragraph("<b>Prénom</b>", header_style),
                 Paragraph("<b>Poste</b>", header_style),
                 Paragraph("<b>Statut</b>", header_style),
                 Paragraph("<b>Score</b>", header_style),
-                Paragraph("<b>Motifs</b>", header_style)
+                Paragraph("<b>Synthèse / Motifs</b>", header_style)
             ]]
 
             rank = 1
@@ -2032,45 +2019,28 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
                 statut = c.get('statut', 'en_attente')
                 try:
                     score = float(c.get('score', 0))
-                except (ValueError, TypeError):
+                except:
                     score = 0.0
 
                 analyse_details = c.get('analyse_details_parsed', {})
-                flags_elim = analyse_details.get('flags_eliminatoires', [])
-                points_vigilance = analyse_details.get('points_vigilance', [])
-                points_forts = analyse_details.get('points_forts', [])
                 synthese = analyse_details.get('synthese_recruteur', '')
-
-                motif_parts = []
-                if flags_elim:
-                    for f in flags_elim[:3]:
-                        motif_parts.append(f"🚫 {f}")
-                if points_vigilance:
-                    for p in points_vigilance[:3]:
-                        motif_parts.append(f"⚠️ {p}")
-                if points_forts:
-                    for p in points_forts[:2]:
-                        motif_parts.append(f"✅ {p}")
-                if synthese:
-                    motif_parts.append(f"📝 {synthese[:100]}")
-
-                motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
+                flags_elim = analyse_details.get('flags_eliminatoires', [])
 
                 if statut == 'retenu':
-                    statut_text = '<font color="#16a34a"><b>✅ Retenu</b></font>'
+                    statut_text = '<font color="#10B981"><b>[RETENU]</b></font>'
                 elif statut == 'entretien':
-                    statut_text = '<font color="#d97706"><b>📅 Entretien</b></font>'
+                    statut_text = '<font color="#F59E0B"><b>[ENTRETIEN]</b></font>'
                 elif statut == 'rejete':
-                    statut_text = '<font color="#dc2626"><b>❌ Rejeté</b></font>'
+                    statut_text = '<font color="#EF4444"><b>[REJETE]</b></font>'
                 else:
-                    statut_text = '<font color="#d97706">⏳ En attente</font>'
+                    statut_text = '<font color="#3B82F6">[EN ATTENTE]</font>'
 
-                if score >= 11:
-                    score_color = "#16a34a"
-                elif score >= 7:
-                    score_color = "#d97706"
-                else:
-                    score_color = "#dc2626"
+                if score >= 11: score_color = "#10B981"
+                elif score >= 7: score_color = "#F59E0B"
+                else: score_color = "#EF4444"
+
+                motif_court = synthese[:150] + "..." if len(synthese) > 150 else synthese
+                if flags_elim: motif_court = "ELIMINATOIRE: " + flags_elim[0] + " | " + motif_court
 
                 data.append([
                     Paragraph(str(rank), cell_center),
@@ -2080,30 +2050,22 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
                     Paragraph(str(c.get('poste', ''))[:20], cell_style),
                     Paragraph(statut_text, cell_center),
                     Paragraph(f'<font color="{score_color}"><b>{score:.1f}</b></font>', cell_center),
-                    Paragraph(motif[:120], cell_style)
+                    Paragraph(motif_court, cell_style)
                 ])
                 rank += 1
 
-            col_widths = [1.2*cm, 1.8*cm, 2.5*cm, 2.5*cm, 4.0*cm, 2.5*cm, 1.5*cm, 5.5*cm]
+            col_widths = [1.2*cm, 1.5*cm, 2.8*cm, 2.8*cm, 4.0*cm, 2.5*cm, 1.5*cm, 7.5*cm]
             table = Table(data, colWidths=col_widths, repeatRows=1)
             table.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0d47a1')),
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
                 ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, 0), 7),
                 ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
-                ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'),
-                ('BOTTOMPADDING', (0, 0), (-1, 0), 4),
-                ('TOPPADDING', (0, 0), (-1, 0), 4),
-                ('GRID', (0, 0), (-1, 0), 0.5, colors.HexColor('#333333')),
-                ('FONTSIZE', (0, 1), (-1, -1), 6),
-                ('VALIGN', (0, 1), (-1, -1), 'MIDDLE'),
-                ('ALIGN', (0, 1), (-1, -1), 'LEFT'),
-                ('ALIGN', (0, 1), (0, -1), 'CENTER'),
-                ('ALIGN', (1, 1), (1, -1), 'CENTER'),
-                ('ALIGN', (5, 1), (6, -1), 'CENTER'),
-                ('GRID', (0, 1), (-1, -1), 0.3, colors.HexColor('#CCCCCC')),
-                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#FFFFFF'), colors.HexColor('#F8F9FA')]),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#FFFFFF'), colors.HexColor('#F8FAFC')]),
+                ('TOPPADDING', (0, 0), (-1, -1), 6),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
             ]))
             story.append(table)
             story.append(Spacer(1, 0.3*cm))
@@ -2114,169 +2076,6 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
         return buf
     except Exception as e:
         logger.error(f"Erreur generation PDF: {e}")
-        import traceback
-        traceback.print_exc()
-        return None
-
-def generate_csv_report_enhanced(candidats, poste_filter=""):
-    sorted_candidats = sort_candidats(candidats)
-    output = io.StringIO()
-    writer = csv.writer(output, delimiter=';')
-    headers = ["Rang", "N° Dossier", "Nom", "Prénom", "Email", "Téléphone", "Poste", "Statut", "Score", "Décision", "Motifs"]
-    writer.writerow(headers)
-    rank = 1
-    for c in sorted_candidats:
-        analyse_details = c.get('analyse_details_parsed', {})
-        flags_elim = analyse_details.get('flags_eliminatoires', [])
-        points_vigilance = analyse_details.get('points_vigilance', [])
-        points_forts = analyse_details.get('points_forts', [])
-        synthese = analyse_details.get('synthese_recruteur', '')
-        statut = c.get('statut', 'en_attente')
-
-        motif_parts = []
-        if flags_elim:
-            motif_parts.append(f"Eliminatoire: {', '.join(flags_elim[:2])}")
-        if points_vigilance:
-            motif_parts.append(f"Vigilance: {', '.join(points_vigilance[:2])}")
-        if points_forts:
-            motif_parts.append(f"Forces: {', '.join(points_forts[:2])}")
-        if synthese:
-            motif_parts.append(f"Synthèse: {synthese[:100]}")
-
-        motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
-
-        writer.writerow([
-            rank,
-            c.get('numero_dossier', ''),
-            c.get('nom', ''),
-            c.get('prenom', ''),
-            c.get('email', ''),
-            c.get('telephone', ''),
-            c.get('poste', ''),
-            statut,
-            c.get('score', 0),
-            c.get('decision', ''),
-            motif
-        ])
-        rank += 1
-    return output.getvalue()
-
-def generate_word_report_enhanced(candidats, poste_filter=""):
-    if not DOCX_AVAILABLE:
-        return None
-    try:
-        sorted_candidats = sort_candidats(candidats)
-        from docx import Document as DocxDocument
-        from docx.shared import Inches, Pt, Cm, RGBColor
-        from docx.enum.text import WD_ALIGN_PARAGRAPH
-        from docx.enum.table import WD_TABLE_ALIGNMENT
-        from docx.oxml.ns import qn
-        from docx.oxml import OxmlElement
-        doc = DocxDocument()
-
-        title = doc.add_heading(f"📊 RAPPORT DE CANDIDATURES", 0)
-        title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        doc.add_paragraph(f"Poste: {poste_filter if poste_filter else 'Tous les postes'} | Genere le {datetime.datetime.now().strftime('%d/%m/%Y a %H:%M')}")
-        doc.add_paragraph()
-
-        total = len(sorted_candidats)
-        retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
-        entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
-        rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
-
-        p = doc.add_paragraph()
-        p.add_run(f"Total: {total} | ").bold = True
-        p.add_run(f"Retenus: {retenus} | ")
-        p.add_run(f"Entretien: {entretien} | ")
-        p.add_run(f"Rejetés: {rejetes}")
-        doc.add_paragraph()
-
-        if not sorted_candidats:
-            doc.add_paragraph("Aucun candidat trouve.")
-        else:
-            doc.add_heading("Liste des candidats", level=1)
-            table = doc.add_table(rows=1, cols=9)
-            table.style = 'Table Grid'
-            table.alignment = WD_TABLE_ALIGNMENT.CENTER
-            header_cells = table.rows[0].cells
-            headers = ["Rang", "N° Dossier", "Nom", "Prénom", "Poste", "Statut", "Score", "Décision", "Motifs"]
-            for i, header in enumerate(headers):
-                header_cells[i].text = header
-                if header_cells[i].paragraphs[0].runs:
-                    header_cells[i].paragraphs[0].runs[0].font.bold = True
-                    header_cells[i].paragraphs[0].runs[0].font.size = Pt(10)
-                    header_cells[i].paragraphs[0].runs[0].font.color.rgb = RGBColor(255, 255, 255)
-                shading = OxmlElement('w:shd')
-                shading.set(qn('w:val'), 'solid')
-                shading.set(qn('w:color'), 'auto')
-                shading.set(qn('w:fill'), '0d47a1')
-                header_cells[i]._tc.get_or_add_tcPr().append(shading)
-
-            rank = 1
-            for c in sorted_candidats[:200]:
-                row_cells = table.add_row().cells
-                analyse_details = c.get('analyse_details_parsed', {})
-                flags_elim = analyse_details.get('flags_eliminatoires', [])
-                points_vigilance = analyse_details.get('points_vigilance', [])
-                points_forts = analyse_details.get('points_forts', [])
-                synthese = analyse_details.get('synthese_recruteur', '')
-                statut = c.get('statut', 'en_attente')
-
-                motif_parts = []
-                if flags_elim:
-                    motif_parts.append(f"Eliminatoire: {', '.join(flags_elim[:2])}")
-                if points_vigilance:
-                    motif_parts.append(f"Vigilance: {', '.join(points_vigilance[:2])}")
-                if points_forts:
-                    motif_parts.append(f"Forces: {', '.join(points_forts[:2])}")
-                if synthese:
-                    motif_parts.append(f"Synthèse: {synthese[:100]}")
-
-                motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
-
-                row_cells[0].text = str(rank)
-                row_cells[1].text = str(c.get('numero_dossier', ''))
-                row_cells[2].text = str(c.get('nom', ''))
-                row_cells[3].text = str(c.get('prenom', ''))
-                row_cells[4].text = str(c.get('poste', ''))[:35]
-                row_cells[5].text = statut.upper()
-                row_cells[6].text = str(c.get('score', 0))
-                row_cells[7].text = str(c.get('decision', ''))[:30]
-                row_cells[8].text = motif[:70]
-
-                for idx in [0, 1, 5, 6]:
-                    row_cells[idx].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for idx in [2, 3, 4, 7, 8]:
-                    row_cells[idx].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.LEFT
-
-                shading = OxmlElement('w:shd')
-                shading.set(qn('w:val'), 'solid')
-                shading.set(qn('w:color'), 'auto')
-                if statut == 'retenu':
-                    shading.set(qn('w:fill'), 'E8F5E9')
-                elif statut == 'entretien':
-                    shading.set(qn('w:fill'), 'FFF3E0')
-                elif statut == 'rejete':
-                    shading.set(qn('w:fill'), 'FFEBEE')
-                else:
-                    shading.set(qn('w:fill'), 'F5F5F5')
-                for cell in row_cells:
-                    cell._tc.get_or_add_tcPr().append(shading)
-
-                rank += 1
-
-            for i, width in enumerate([1.0, 2.2, 3.2, 3.2, 4.0, 2.5, 1.5, 3.0, 4.5]):
-                table.columns[i].width = Cm(width)
-
-            doc.add_paragraph()
-            doc.add_paragraph(f"Total: {len(sorted_candidats)} candidat(s)")
-
-        buf = io.BytesIO()
-        doc.save(buf)
-        buf.seek(0)
-        return buf
-    except Exception as e:
-        logger.error(f"Erreur generation Word: {e}")
         return None
 
 # =====================================================================
@@ -2876,15 +2675,13 @@ def cleanup_closed_statuses():
 def download_upload(filename):
     if not supabase:
         return jsonify({'error': 'Supabase non configure'}), 500
-    
+
     try:
-        # Télécharger le fichier depuis Supabase Storage
         file_bytes = download_file_from_supabase_robust(filename)
-        
+
         if not file_bytes:
             return jsonify({'error': 'Fichier introuvable'}), 404
-        
-        # Déterminer le type MIME selon l'extension
+
         ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
         mimetype = 'application/octet-stream'
         if ext == 'pdf':
@@ -2895,12 +2692,11 @@ def download_upload(filename):
             mimetype = 'application/msword'
         elif ext == 'txt':
             mimetype = 'text/plain'
-        
-        # Renvoyer le fichier au navigateur
+
         return send_file(
             io.BytesIO(file_bytes),
             mimetype=mimetype,
-            as_attachment=False,  # False pour afficher dans le navigateur, True pour télécharger
+            as_attachment=False,
             download_name=filename
         )
     except Exception as e:
@@ -3056,12 +2852,11 @@ def _build_zip_job(job_id, candidats, poste_filter):
             for idx, c in enumerate(candidats):
                 if _ZIP_JOBS[job_id].get('status') == 'error':
                     break
-                
+
                 cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
                 dossier = c.get('numero_dossier', 'SansNumero')
                 folder = f"{dossier}_{cand_name}"
-                
-                # CV
+
                 if c.get('cv_filename'):
                     try:
                         data = download_file_from_supabase_robust(c['cv_filename'])
@@ -3069,8 +2864,7 @@ def _build_zip_job(job_id, candidats, poste_filter):
                             zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
                     except Exception as e:
                         logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
-                
-                # Lettre
+
                 if c.get('lettre_filename'):
                     try:
                         data = download_file_from_supabase_robust(c['lettre_filename'])
@@ -3078,8 +2872,7 @@ def _build_zip_job(job_id, candidats, poste_filter):
                             zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
                     except Exception as e:
                         logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
-                
-                # Attestations
+
                 atts = c.get('attestation_filenames_parsed', [])
                 if isinstance(atts, str):
                     try: atts = json.loads(atts)
@@ -3091,7 +2884,7 @@ def _build_zip_job(job_id, candidats, poste_filter):
                             zf.writestr(f"{folder}/Certificat_{att}", data)
                     except Exception as e:
                         logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
-                
+
                 with _ZIP_JOBS_LOCK:
                     _ZIP_JOBS[job_id]['progress'] = idx + 1
 
@@ -3116,10 +2909,10 @@ def start_zip_dossiers():
         poste_filter = request.args.get('poste', '')
         date_start = request.args.get('date_start', '')
         date_end = request.args.get('date_end', '')
-        
+
         response = supabase.table('candidats').select('*').execute()
         all_candidats = response.data if response.data else []
-        
+
         result = []
         for c in all_candidats:
             if poste_filter and c.get('poste') != poste_filter:
@@ -3135,7 +2928,7 @@ def start_zip_dossiers():
                             continue
                     except Exception:
                         pass
-            
+
             if c.get('attestation_filenames'):
                 try:
                     c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
@@ -3172,7 +2965,7 @@ def get_zip_status(job_id):
         job = _ZIP_JOBS.get(job_id)
     if not job:
         return jsonify({'error': 'Job introuvable ou expiré'}), 404
-    
+
     return jsonify({
         'status': job.get('status', 'pending'),
         'progress': job.get('progress', 0),
@@ -3186,13 +2979,13 @@ def get_zip_status(job_id):
 def download_zip_dossiers(job_id):
     with _ZIP_JOBS_LOCK:
         job = _ZIP_JOBS.get(job_id)
-    
+
     if not job:
         return jsonify({'error': 'Job introuvable ou expiré'}), 404
-    
+
     if job.get('status') != 'done':
         return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
-    
+
     tmp_path = job.get('path')
     if not tmp_path or not os.path.exists(tmp_path):
         return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
