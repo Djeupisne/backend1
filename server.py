@@ -204,7 +204,7 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v13.3-postes-mrc-actif',
+        'version': 'v13.4-final-production',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
@@ -213,7 +213,7 @@ def health_check():
             'scoring_max': 14,
             'postes_actifs': POSTES_ACTIFS,
             'postes_clotures': POSTES_CLOTURES,
-            'version': 'v13.3-postes-mrc-actif'
+            'version': 'v13.4-final-production'
         }
     }), 200
 
@@ -1653,7 +1653,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'anglais_niveau': anglais_niveau,
             'nb_eliminatoires': len(flags_elim),
             'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v13.3-postes-mrc-actif',
+            'grille_version': 'v13.4-final-production',
             'moteur': 'IA_100%',
             'model_used': used_model
         },
@@ -3021,6 +3021,201 @@ def export_candidates(fmt):
         traceback.print_exc()
         logger.error(f"Erreur export: {e}")
         return jsonify({'error': str(e)}), 500
+
+# =====================================================================
+# TELECHARGEMENT DES DOSSIERS EN ZIP
+# =====================================================================
+def _cleanup_zip_jobs():
+    now = time.time()
+    with _ZIP_JOBS_LOCK:
+        expired = [job_id for job_id, job in _ZIP_JOBS.items() if now - job.get('created', 0) > _ZIP_JOBS_MAX_AGE_SECONDS]
+        for job_id in expired:
+            try:
+                tmp_path = _ZIP_JOBS[job_id].get('path')
+                if tmp_path and os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+            del _ZIP_JOBS[job_id]
+
+def _build_zip_job(job_id, candidats, poste_filter):
+    try:
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['status'] = 'running'
+            _ZIP_JOBS[job_id]['total'] = len(candidats)
+            _ZIP_JOBS[job_id]['progress'] = 0
+
+        tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+        tmp_path = tmp_file.name
+        tmp_file.close()
+
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['path'] = tmp_path
+
+        with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for idx, c in enumerate(candidats):
+                if _ZIP_JOBS[job_id].get('status') == 'error':
+                    break
+                
+                cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
+                dossier = c.get('numero_dossier', 'SansNumero')
+                folder = f"{dossier}_{cand_name}"
+                
+                # CV
+                if c.get('cv_filename'):
+                    try:
+                        data = download_file_from_supabase_robust(c['cv_filename'])
+                        if data:
+                            zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
+                    except Exception as e:
+                        logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
+                
+                # Lettre
+                if c.get('lettre_filename'):
+                    try:
+                        data = download_file_from_supabase_robust(c['lettre_filename'])
+                        if data:
+                            zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
+                    except Exception as e:
+                        logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
+                
+                # Attestations
+                atts = c.get('attestation_filenames_parsed', [])
+                if isinstance(atts, str):
+                    try: atts = json.loads(atts)
+                    except: atts = []
+                for att in atts:
+                    try:
+                        data = download_file_from_supabase_robust(att)
+                        if data:
+                            zf.writestr(f"{folder}/Certificat_{att}", data)
+                    except Exception as e:
+                        logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
+                
+                with _ZIP_JOBS_LOCK:
+                    _ZIP_JOBS[job_id]['progress'] = idx + 1
+
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['status'] = 'done'
+
+    except Exception as e:
+        logger.error(f"Erreur generation ZIP job {job_id}: {e}")
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['status'] = 'error'
+            _ZIP_JOBS[job_id]['error'] = str(e)
+
+
+@app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
+@jwt_required()
+def start_zip_dossiers():
+    if not supabase:
+        return jsonify({'error': 'Supabase non configure'}), 500
+
+    try:
+        _cleanup_zip_jobs()
+        poste_filter = request.args.get('poste', '')
+        date_start = request.args.get('date_start', '')
+        date_end = request.args.get('date_end', '')
+        
+        response = supabase.table('candidats').select('*').execute()
+        all_candidats = response.data if response.data else []
+        
+        result = []
+        for c in all_candidats:
+            if poste_filter and c.get('poste') != poste_filter:
+                continue
+            if date_start or date_end:
+                dc = c.get('date_candidature', '')
+                if dc:
+                    try:
+                        dc_date = dc[:10]
+                        if date_start and dc_date < date_start:
+                            continue
+                        if date_end and dc_date > date_end:
+                            continue
+                    except Exception:
+                        pass
+            
+            if c.get('attestation_filenames'):
+                try:
+                    c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
+                except Exception:
+                    c['attestation_filenames_parsed'] = []
+            result.append(c)
+
+        if not result:
+            return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
+
+        job_id = uuid.uuid4().hex
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id] = {
+                'status': 'pending',
+                'progress': 0,
+                'total': len(result),
+                'created': time.time(),
+                'path': None
+            }
+
+        threading.Thread(target=_build_zip_job, args=(job_id, result, poste_filter), daemon=True).start()
+
+        return jsonify({'job_id': job_id, 'total': len(result)}), 200
+
+    except Exception as e:
+        logger.error(f"Erreur start ZIP: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
+@jwt_required()
+def get_zip_status(job_id):
+    with _ZIP_JOBS_LOCK:
+        job = _ZIP_JOBS.get(job_id)
+    if not job:
+        return jsonify({'error': 'Job introuvable ou expiré'}), 404
+    
+    return jsonify({
+        'status': job.get('status', 'pending'),
+        'progress': job.get('progress', 0),
+        'total': job.get('total', 0),
+        'error': job.get('error', None)
+    }), 200
+
+
+@app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
+@jwt_required()
+def download_zip_dossiers(job_id):
+    with _ZIP_JOBS_LOCK:
+        job = _ZIP_JOBS.get(job_id)
+    
+    if not job:
+        return jsonify({'error': 'Job introuvable ou expiré'}), 404
+    
+    if job.get('status') != 'done':
+        return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
+    
+    tmp_path = job.get('path')
+    if not tmp_path or not os.path.exists(tmp_path):
+        return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
+
+    def cleanup_after_send(path):
+        time.sleep(2)
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+            with _ZIP_JOBS_LOCK:
+                if job_id in _ZIP_JOBS:
+                    del _ZIP_JOBS[job_id]
+        except Exception:
+            pass
+
+    threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
+
+    return send_file(
+        tmp_path,
+        mimetype='application/zip',
+        as_attachment=True,
+        download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+    )
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
