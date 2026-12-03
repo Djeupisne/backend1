@@ -1485,8 +1485,6 @@ Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'expositio
 
 def call_ia_model(client, model, system_prompt, user_message):
     try:
-        is_nemotron = "nemotron" in model.lower()
-        supports_reasoning = is_nemotron
         payload = {
             "model": model,
             "messages": [
@@ -1498,13 +1496,12 @@ def call_ia_model(client, model, system_prompt, user_message):
             "extra_headers": {
                 "HTTP-Referer": "https://recrutment.onrender.com",
                 "X-Title": "RecrutBank CV Analyzer"
-            }
+            },
+            "response_format": {"type": "json_object"}
         }
-        if OPENROUTER_REASONING_ENABLED and supports_reasoning:
-            payload["reasoning"] = {"enabled": True}
-            logger.info(f"🧠 Reasoning activé pour {model}")
-        else:
-            payload["response_format"] = {"type": "json_object"}
+        
+        # On a retiré la ligne "payload["reasoning"] = {"enabled": True}" qui causait l'erreur
+        
         response = client.chat.completions.create(**payload)
         if response is None:
             return None
@@ -1515,20 +1512,10 @@ def call_ia_model(client, model, system_prompt, user_message):
         content = response.choices[0].message.content
         if not content or len(content.strip()) < 10:
             return None
-        if supports_reasoning and OPENROUTER_REASONING_ENABLED:
-            import re as re_json
-            json_match = re_json.search(r'\{[\s\S]*\}', content)
-            if json_match:
-                try:
-                    json.loads(json_match.group(1))
-                    return json_match.group(1)
-                except:
-                    pass
         return content
     except Exception as e:
         logger.warning(f"⚠️ Erreur avec ce modele: {e}")
         return None
-
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
         logger.error("❌ Aucun modele IA disponible")
