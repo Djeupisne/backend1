@@ -64,23 +64,19 @@ try:
 except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"❌ Erreur import OpenAI: {e}")
-
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
-
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
 logger.info(f"🔑 DEEPSEEK_API_KEY: {'✅ Presente' if DEEPSEEK_API_KEY else '❌ Manquante'}")
-
 _client = None
 _PROVIDER = "None"
 _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
-
 # =====================================================================
 # ✅ CONFIGURATION DES MODELES IA (MISE A JOUR)
 # Modèles gratuits validés par benchmark + filet de sécurité
@@ -91,7 +87,7 @@ OPENROUTER_MODELS = [
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         "priority": 1,
-        "supports_reasoning": False,  # ❌ Reasoning non supporté sur les gratuits OpenRouter
+        "supports_reasoning": False,
     },
     # --- TIER 2 : ERNIE 5.5 Flash (gratuit, 1M ctx, reasoning optionnel) ---
     {
@@ -108,16 +104,12 @@ OPENROUTER_MODELS = [
         "supports_reasoning": False,
     },
 ]
-
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "3"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "120"))
-
-
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
-    
     for model_config in OPENROUTER_MODELS:
         if OPENROUTER_API_KEY:
             try:
@@ -141,12 +133,10 @@ def initialize_ia_clients():
                     logger.info(f"✅ {model_config['name']} ({model_config['model']}) initialise avec succes")
             except Exception as e:
                 error_str = str(e)
-                # ✅ Gestion des erreurs 429 (rate limit) - ne pas bloquer l'initialisation
                 if "429" in error_str:
                     logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — sera retry au prochain appel")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
-    
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com")
@@ -169,9 +159,7 @@ def initialize_ia_clients():
                 logger.info(f"✅ DeepSeek initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
-    
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
-    
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
         _MODEL = ACTIVE_MODELS[0]["model"]
@@ -184,32 +172,24 @@ def initialize_ia_clients():
     else:
         IA_ANALYSE_ACTIVE = False
         logger.warning("⚠️ AUCUN MODELE IA DISPONIBLE")
-
-
 initialize_ia_clients()
-
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "5")))
-
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "15"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
-
 _ZIP_JOBS = {}
 _ZIP_JOBS_LOCK = threading.Lock()
 _ZIP_JOBS_MAX_AGE_SECONDS = 3600
 _ZIP_MAX_WORKERS = int(os.getenv("ZIP_MAX_WORKERS", "25"))
-
 app = Flask(__name__)
-
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
     "https://backend1-fiq5.onrender.com",
     "http://localhost:5000",
     "http://localhost:3000"
 ]
-
 CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
@@ -219,7 +199,6 @@ CORS(app, resources={
         "max_age": 600
     }
 })
-
 @app.after_request
 def after_request(response):
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With')
@@ -228,7 +207,6 @@ def after_request(response):
     if request.method == 'OPTIONS':
         response.status_code = 204
     return response
-
 @app.route('/', methods=['GET', 'HEAD'])
 def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
@@ -247,29 +225,23 @@ def health_check():
             'version': 'v13.5-free-models'
         }
     }), 200
-
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
 jwt = JWTManager(app)
-
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "candidatures")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
-
 app.config['SMTP_HOST'] = os.getenv('SMTP_HOST', 'smtp.gmail.com')
 app.config['SMTP_PORT'] = int(os.getenv('SMTP_PORT', 587))
 app.config['SMTP_USER'] = os.getenv('SMTP_USER', '')
 app.config['SMTP_PASSWORD'] = os.getenv('SMTP_PASSWORD', '')
 app.config['SMTP_FROM'] = os.getenv('SMTP_FROM', 'RecrutBank RH <oualoumidjeupisne@gmail.com>')
 app.config['SMTP_USE_TLS'] = os.getenv('SMTP_USE_TLS', 'true').lower() == 'true'
-
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'txt'}
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
-
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
         return None
@@ -284,7 +256,6 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     except Exception as e:
         logger.error(f"Upload error: {e}")
         return None
-
 def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BASE_DELAY, max_delay=DOWNLOAD_MAX_DELAY):
     def decorator(func):
         def wrapper(*args, **kwargs):
@@ -309,7 +280,6 @@ def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BAS
             raise last_exception
         return wrapper
     return decorator
-
 @retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES)
 def download_file_from_supabase_robust(blob_name):
     if not supabase:
@@ -321,7 +291,6 @@ def download_file_from_supabase_robust(blob_name):
         except Exception as e:
             logger.error(f"Erreur telechargement {blob_name}: {e}")
             raise
-
 def download_file_from_supabase(blob_name):
     if not supabase:
         return None
@@ -334,7 +303,6 @@ def download_file_from_supabase(blob_name):
             return download_file_from_supabase_robust(blob_name)
         logger.error(f"Download error: {e}")
         return None
-
 def get_signed_url(blob_name, expiration_minutes=60):
     if not supabase:
         return None
@@ -344,7 +312,6 @@ def get_signed_url(blob_name, expiration_minutes=60):
     except Exception as e:
         logger.error(f"Signed URL error: {e}")
         return None
-
 def send_email(to_email, subject, body):
     import requests
     import re as _re
@@ -370,16 +337,13 @@ def send_email(to_email, subject, body):
         return response.status_code == 201
     except Exception:
         return False
-
 def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode()).hexdigest()
-
 def normalize_spaces(text):
     if not text:
         return ""
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
-
 def normalize_unicode(text):
     if not text:
         return ""
@@ -387,11 +351,9 @@ def normalize_unicode(text):
     text = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', text)
     text = re.sub(r'[\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000]', ' ', text)
     return text.strip()
-
 MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
-
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
         logger.warning(f"PDF trop volumineux: {filename}")
@@ -413,8 +375,8 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     except Exception as e:
                         logger.warning(f"pdfplumber page {i} erreur: {e}")
                         continue
-                if text.strip() and len(text.strip()) > 50:
-                    return normalize_unicode(text.strip())
+            if text.strip() and len(text.strip()) > 50:
+                return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
     if PYPDF2_AVAILABLE:
@@ -437,7 +399,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
     return text.strip() if text.strip() else ""
-
 def extract_text_from_docx_robust(file_bytes):
     if not DOCX_AVAILABLE:
         return ""
@@ -464,38 +425,37 @@ def extract_text_from_docx_robust(file_bytes):
             return normalize_unicode(result)
     except Exception as e:
         logger.warning(f"DOCX extraction avec python-docx echouee: {e}")
-    try:
-        import struct
-        text = ""
-        for i in range(0, len(file_bytes), 2):
-            if i + 1 < len(file_bytes):
-                try:
-                    char = struct.unpack('<H', file_bytes[i:i+2])[0]
-                    if 32 <= char <= 126 or char in [10, 13]:
-                        text += chr(char)
-                    else:
+        try:
+            import struct
+            text = ""
+            for i in range(0, len(file_bytes), 2):
+                if i + 1 < len(file_bytes):
+                    try:
+                        char = struct.unpack('<H', file_bytes[i:i+2])[0]
+                        if 32 <= char <= 126 or char in [10, 13]:
+                            text += chr(char)
+                        else:
+                            text += ' '
+                    except:
                         text += ' '
+            text = re.sub(r'\s+', ' ', text).strip()
+            if len(text) > 50:
+                return normalize_unicode(text[:MAX_TEXT_SIZE])
+        except:
+            pass
+        try:
+            for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
+                try:
+                    text = file_bytes.decode(encoding, errors='ignore')
+                    text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
+                    text = re.sub(r'\s+', ' ', text).strip()
+                    if len(text) > 50:
+                        return normalize_unicode(text[:MAX_TEXT_SIZE])
                 except:
-                    text += ' '
-        text = re.sub(r'\s+', ' ', text).strip()
-        if len(text) > 50:
-            return normalize_unicode(text[:MAX_TEXT_SIZE])
-    except:
-        pass
-    try:
-        for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
-            try:
-                text = file_bytes.decode(encoding, errors='ignore')
-                text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
-                text = re.sub(r'\s+', ' ', text).strip()
-                if len(text) > 50:
-                    return normalize_unicode(text[:MAX_TEXT_SIZE])
-            except:
-                continue
-    except Exception as e:
-        logger.warning(f"Extraction brute echouee: {e}")
+                    continue
+        except Exception as e:
+            logger.warning(f"Extraction brute echouee: {e}")
     return ""
-
 def extract_text_from_txt(file_bytes):
     if CHARDET_AVAILABLE:
         try:
@@ -516,7 +476,6 @@ def extract_text_from_txt(file_bytes):
         except (UnicodeDecodeError, UnicodeError):
             continue
     return ""
-
 def extract_text_robust_from_bytes(file_bytes, filename):
     if not file_bytes:
         return ""
@@ -532,7 +491,6 @@ def extract_text_robust_from_bytes(file_bytes, filename):
         text = extract_text_from_txt(file_bytes)
         logger.info(f"Extraction TXT {filename}: {len(text)} caracteres")
     return text.strip() if text.strip() else ""
-
 def init_recruteur():
     try:
         if supabase:
@@ -545,11 +503,9 @@ def init_recruteur():
                 }).execute()
     except Exception as e:
         logger.warning(f"Erreur initialisation recruteur : {e}")
-
 init_recruteur()
-
 # =====================================================================
-# LISTE DES POSTES
+# LISTE DES POSTES (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
 # =====================================================================
 POSTES = [
     "Chef de Division Local Corporate",
@@ -570,18 +526,12 @@ POSTES = [
     "Chef de Section Compensation",
     "Charge(e) d'Administration de Credit"
 ]
-
 POSTES_ACTIFS = [
     "Chef de Division MRC (Multinationale et Regionale Corporate)"
 ]
-
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
-
-def is_poste_actif(poste):
-    return poste in POSTES_ACTIFS
-
 # =====================================================================
-# GRILLES D'EVALUATION
+# GRILLES D'EVALUATION (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
 # =====================================================================
 GRILLE = {
     "Chef de Division Local Corporate": {
@@ -752,7 +702,6 @@ GRILLE = {
         "description": "Data Analyst Finance - Analyse de donnees financieres et reporting"
     }
 }
-
 GRILLE["Responsable Administration de Credit"] = {
     "eliminatoire": [
         "Aucune experience en administration de credit ou dans un service credit",
@@ -792,7 +741,6 @@ GRILLE["Responsable Administration de Credit"] = {
     "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
-
 GRILLE["Analyste Credit CCB"] = {
     "eliminatoire": [
         "Aucune experience en analyse de credit ou dans une banque",
@@ -830,7 +778,6 @@ GRILLE["Analyste Credit CCB"] = {
     "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
-
 GRILLE["Archiviste (Administration Credit)"] = {
     "eliminatoire": [
         "Aucune experience en archivage ou gestion documentaire",
@@ -867,7 +814,6 @@ GRILLE["Archiviste (Administration Credit)"] = {
     "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
-
 GRILLE["Senior Finance Officer"] = {
     "eliminatoire": [
         "Aucune experience en finance d'entreprise ou reporting financier",
@@ -906,7 +852,6 @@ GRILLE["Senior Finance Officer"] = {
     "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
-
 GRILLE["Market Risk Officer"] = {
     "eliminatoire": [
         "Aucune experience en gestion des risques de marche",
@@ -944,7 +889,6 @@ GRILLE["Market Risk Officer"] = {
     "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
-
 GRILLE["IT Reseau & Infrastructure"] = {
     "eliminatoire": [
         "Aucune experience en administration reseau ou infrastructure IT",
@@ -983,7 +927,6 @@ GRILLE["IT Reseau & Infrastructure"] = {
     "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
-
 GRILLE["Auditeur interne"] = {
     "eliminatoire": [
         "Aucune experience en audit interne ou externe",
@@ -1022,7 +965,6 @@ GRILLE["Auditeur interne"] = {
     "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
-
 GRILLE["Chef service controle des engagements"] = {
     "eliminatoire": [
         "Aucune experience en controle des engagements ou risque de credit",
@@ -1061,7 +1003,6 @@ GRILLE["Chef service controle des engagements"] = {
     "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
-
 GRILLE["Chef service IT (maintenance/support)"] = {
     "eliminatoire": [
         "Aucune experience en maintenance IT ou support",
@@ -1100,7 +1041,6 @@ GRILLE["Chef service IT (maintenance/support)"] = {
     "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
-
 GRILLE["Chef service finance"] = {
     "eliminatoire": [
         "Aucune experience en finance ou comptabilite",
@@ -1141,7 +1081,6 @@ GRILLE["Chef service finance"] = {
     "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
-
 GRILLE["Chef service risques de marche"] = {
     "eliminatoire": [
         "Aucune experience en gestion des risques de marche",
@@ -1182,7 +1121,6 @@ GRILLE["Chef service risques de marche"] = {
     "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
-
 GRILLE["Chef service reporting reglementaire"] = {
     "eliminatoire": [
         "Aucune experience en reporting reglementaire bancaire",
@@ -1223,7 +1161,6 @@ GRILLE["Chef service reporting reglementaire"] = {
     "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
-
 GRILLE["Chef de Section Compensation"] = {
     "eliminatoire": [
         "Aucune experience en compensation ou operations bancaires",
@@ -1262,7 +1199,6 @@ GRILLE["Chef de Section Compensation"] = {
     "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
-
 GRILLE["Charge(e) d'Administration de Credit"] = {
     "eliminatoire": [
         "Aucune experience en administration de credit",
@@ -1300,8 +1236,141 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
     "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
 }
-
-
+# =====================================================================
+# ✅ GESTION DYNAMIQUE DES POSTES - Synchronisation avec Supabase
+# =====================================================================
+def sync_postes_to_memory():
+    """
+    Synchronise les variables globales POSTES, POSTES_ACTIFS et GRILLE
+    depuis la table postes_config de Supabase.
+    Filet de sécurité : si la DB est indisponible, on garde les valeurs en dur.
+    """
+    global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
+    if not supabase:
+        logger.warning("⚠️ Supabase non configuré - utilisation des listes en dur")
+        return False
+    try:
+        response = supabase.table('postes_config').select('*').order('poste').execute()
+        if response.data and len(response.data) > 0:
+            # Mise à jour des listes
+            POSTES = [row['poste'] for row in response.data]
+            POSTES_ACTIFS = [row['poste'] for row in response.data if row.get('is_actif', True)]
+            POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
+            # Reconstruction de la grille
+            GRILLE = {}
+            for row in response.data:
+                GRILLE[row['poste']] = {
+                    'eliminatoire': row.get('eliminatoire', []),
+                    'a_verifier': row.get('a_verifier', []),
+                    'signaux_forts': row.get('signaux_forts', []),
+                    'points_attention': row.get('points_attention', []),
+                    'scores_max': row.get('scores_max', {}),
+                    'regles_metier': row.get('regles_metier', []),
+                    'seuils': row.get('seuils', {"prioritaire": 11, "potentiel": 7}),
+                    'score_max_total': row.get('score_max_total', 14),
+                    'description': row.get('description', '')
+                }
+            logger.info(f"✅ Postes synchronisés depuis Supabase: {len(POSTES)} total, {len(POSTES_ACTIFS)} actifs")
+            return True
+        else:
+            logger.info("ℹ️ Table postes_config vide - utilisation des listes en dur")
+            return False
+    except Exception as e:
+        logger.error(f"⚠️ Erreur sync_postes_to_memory: {e} - utilisation des listes en dur")
+        return False
+# Appel au démarrage (après init de supabase)
+sync_postes_to_memory()
+def is_poste_actif(poste):
+    return poste in POSTES_ACTIFS
+# =====================================================================
+# ✅ ROUTES ADMIN - Gestion dynamique des postes (protégées par JWT)
+# =====================================================================
+@app.route('/api/admin/postes', methods=['GET'])
+@jwt_required()
+def get_all_postes_config():
+    """Liste tous les postes configurés (avec leurs grilles)"""
+    if not supabase:
+        return jsonify({'error': 'Supabase non configuré'}), 500
+    try:
+        response = supabase.table('postes_config').select('*').order('poste').execute()
+        return jsonify(response.data or []), 200
+    except Exception as e:
+        logger.error(f"Erreur get_all_postes_config: {e}")
+        return jsonify({'error': str(e)}), 500
+@app.route('/api/admin/postes', methods=['POST', 'PUT'])
+@jwt_required()
+def save_poste_config():
+    """Crée ou met à jour un poste (upsert)"""
+    if not supabase:
+        return jsonify({'error': 'Supabase non configuré'}), 500
+    data = request.get_json(silent=True)
+    if not data:
+        return jsonify({'error': 'Données JSON manquantes'}), 400
+    poste_name = data.get('poste', '').strip()
+    if not poste_name:
+        return jsonify({'error': 'Nom du poste requis'}), 400
+    # Nettoyage et normalisation des données
+    def safe_list(val):
+        if isinstance(val, list):
+            return [str(v).strip() for v in val if str(v).strip()]
+        if isinstance(val, str):
+            return [v.strip() for v in val.split('\n') if v.strip()]
+        return []
+    def safe_dict(val, default=None):
+        if isinstance(val, dict):
+            return val
+        if isinstance(val, str):
+            try:
+                return json.loads(val)
+            except:
+                pass
+        return default if default is not None else {}
+    payload = {
+        'poste': poste_name,
+        'description': data.get('description', '').strip(),
+        'is_actif': bool(data.get('is_actif', True)),
+        'eliminatoire': safe_list(data.get('eliminatoire', [])),
+        'a_verifier': safe_list(data.get('a_verifier', [])),
+        'signaux_forts': safe_list(data.get('signaux_forts', [])),
+        'points_attention': safe_list(data.get('points_attention', [])),
+        'scores_max': safe_dict(data.get('scores_max'), {}),
+        'regles_metier': safe_list(data.get('regles_metier', [])),
+        'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}),
+        'score_max_total': int(data.get('score_max_total', 14))
+    }
+    try:
+        # Upsert : insère ou met à jour
+        supabase.table('postes_config').upsert(payload).execute()
+        # Mise à jour immédiate en mémoire pour que l'IA utilise les nouvelles règles
+        sync_postes_to_memory()
+        logger.info(f"✅ Poste sauvegardé et synchronisé: {poste_name} (actif={payload['is_actif']})")
+        return jsonify({'message': 'Poste sauvegardé avec succès', 'data': payload}), 200
+    except Exception as e:
+        logger.error(f"Erreur save_poste_config: {e}")
+        return jsonify({'error': str(e)}), 500
+@app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
+@jwt_required()
+def delete_poste_config(poste_name):
+    """Supprime un poste de la configuration"""
+    if not supabase:
+        return jsonify({'error': 'Supabase non configuré'}), 500
+    try:
+        # Vérifier qu'il n'y a pas de candidatures pour ce poste
+        response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
+        if response.data and len(response.data) > 0:
+            return jsonify({
+                'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'
+            }), 400
+        supabase.table('postes_config').delete().eq('poste', poste_name).execute()
+        sync_postes_to_memory()
+        logger.info(f"✅ Poste supprimé: {poste_name}")
+        return jsonify({'message': 'Poste supprimé avec succès'}), 200
+    except Exception as e:
+        logger.error(f"Erreur delete_poste_config: {e}")
+        return jsonify({'error': str(e)}), 500
+# =====================================================================
+# FONCTIONS UTILITAIRES
+# =====================================================================
 def parse_json_robust(result_text):
     import re as re_json
     if not result_text:
@@ -1312,40 +1381,38 @@ def parse_json_robust(result_text):
         return analyse
     except json.JSONDecodeError as e:
         logger.warning(f"⚠️ Erreur parsing JSON direct: {e}")
-    cleaned_text = result_text
-    cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
-    cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
-    cleaned_text = re_json.sub(r'[\x00-\x1F\x7F]', '', cleaned_text)
-    cleaned_text = re_json.sub(r'```json\s*', '', cleaned_text)
-    cleaned_text = re_json.sub(r'\s*```', '', cleaned_text)
-    cleaned_text = re_json.sub(r'^[^{]*', '', cleaned_text)
-    cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
-    try:
-        analyse = json.loads(cleaned_text)
-        logger.info("✅ JSON parse apres nettoyage")
-        return analyse
-    except json.JSONDecodeError as e2:
-        logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
-    json_patterns = [
-        r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?',
-        r'(\{[\s\S]*\})',
-        r'(\[[\s\S]*\])'
-    ]
-    for pattern in json_patterns:
-        matches = re_json.findall(pattern, cleaned_text)
-        if matches:
-            for match in matches:
-                try:
-                    parsed = json.loads(match.strip())
-                    if isinstance(parsed, (dict, list)):
-                        logger.info("✅ JSON extrait avec regex")
-                        return parsed
-                except json.JSONDecodeError:
-                    continue
-    logger.error("❌ Aucun JSON trouve dans la reponse")
-    return None
-
-
+        cleaned_text = result_text
+        cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
+        cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
+        cleaned_text = re_json.sub(r'[\x00-\x1F\x7F]', '', cleaned_text)
+        cleaned_text = re_json.sub(r'```json\s*', '', cleaned_text)
+        cleaned_text = re_json.sub(r'\s*```', '', cleaned_text)
+        cleaned_text = re_json.sub(r'^[^{]*', '', cleaned_text)
+        cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
+        try:
+            analyse = json.loads(cleaned_text)
+            logger.info("✅ JSON parse apres nettoyage")
+            return analyse
+        except json.JSONDecodeError as e2:
+            logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
+            json_patterns = [
+                r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?',
+                r'(\{[\s\S]*\})',
+                r'(\[[\s\S]*\])'
+            ]
+            for pattern in json_patterns:
+                matches = re_json.findall(pattern, cleaned_text)
+                if matches:
+                    for match in matches:
+                        try:
+                            parsed = json.loads(match.strip())
+                            if isinstance(parsed, (dict, list)):
+                                logger.info("✅ JSON extrait avec regex")
+                                return parsed
+                        except json.JSONDecodeError:
+                            continue
+            logger.error("❌ Aucun JSON trouve dans la reponse")
+            return None
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try:
         s = float(score) if score is not None else 0
@@ -1363,8 +1430,6 @@ def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=N
         return "Potentiel a evaluer en entretien"
     else:
         return "Rejet"
-
-
 def get_statut_from_decision(decision, flags_elim=None):
     if flags_elim and len(flags_elim) > 0:
         return "rejete"
@@ -1376,8 +1441,6 @@ def get_statut_from_decision(decision, flags_elim=None):
         return "entretien"
     else:
         return "rejete"
-
-
 def sort_candidats(candidats):
     statut_order = {'retenu': 0, 'entretien': 1, 'en_attente': 2, 'rejete': 3}
     def get_score(candidat):
@@ -1389,8 +1452,6 @@ def sort_candidats(candidats):
         statut_order.get(x.get('statut', 'en_attente'), 99),
         -get_score(x)
     ))
-
-
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
     if not grille:
@@ -1402,13 +1463,11 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 3. "Chef de service" + "Supervision de l'equipe" = MANAGEMENT D'EQUIPE VALIDE (2-3/3)
 4. "Supervision des activites commerciales" = MANAGEMENT VALIDE
 5. "Encadrer, diriger et motiver les gestionnaires" = MANAGEMENT D'EQUIPE VALIDE
-
 🔴 REGLES D'INTERPRETATION DES CERTIFICATIONS :
 1. "Frankfurt School" = CERTIFICATION BANCAIRE VALABLE (+1)
 2. "Moody's" = CERTIFICATION RISQUE VALABLE (+1)
 3. "ITB" = CERTIFICATION BANCAIRE VALABLE (+1)
 4. "Certificat d'Expert en Financement des PME" = CERTIFICATION VALABLE (+1)
-
 🔴 CAS PARTICULIERS :
 1. Chef d'agence (meme interimaire) = EXEMPTE des criteres eliminatoires 4, 5, 6
 2. Bac+3 + 10+ ans d'experience = DIPLOME VALIDE (compensation)
@@ -1420,15 +1479,11 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     scores_max_str = ', '.join(f'"{k}": 0-{v}' for k, v in grille.get('scores_max', {}).items())
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
     seuils_str = f"Entretien prioritaire >= {seuils.get('prioritaire', 11)} | Potentiel >= {seuils.get('potentiel', 7)} | Rejet < {seuils.get('potentiel', 7)}"
-    
     system_prompt = f"""Tu es un consultant senior en recrutement bancaire avec 20 ans d'experience en Afrique centrale et de l'Ouest (CEMAC/UEMOA).
 POSTE ANALYSE : {poste}
 DESCRIPTION : {grille.get('description', 'Poste bancaire')}
-
 Tu dois analyser STRICTEMENT selon la grille officielle fournie. Tu es le SEUL moteur d'analyse.
-
 {regles_interpretation}
-
 REGLES ABSOLUES D'ANALYSE :
 1. Tu DOIS comprendre le SENS des phrases et le CONTEXTE METIER.
 2. Tu ne JAMAIS inventer des faits qui ne sont PAS dans les documents.
@@ -1438,78 +1493,64 @@ REGLES ABSOLUES D'ANALYSE :
 6. Tu utilises le contexte CEMAC/UEMOA (COBAC, BEAC, reglementation locale).
 7. Une interpretation RAISONNABLE est attendue : un profil avec 17 ans d'experience bancaire est senior.
 8. Les postes de management (Acting Branch Manager, Profit Center Manager, Chef de service) sont consideres comme de l'experience manageriale VALIDE.
-
 🔴 CRITERES ELIMINATOIRES (rejet immediat si non satisfaits) :
 {chr(10).join(f"- {c}" for c in grille.get('eliminatoire', []))}
-
 🟠 POINTS A VERIFIER dans le CV :
 {chr(10).join(f"- {c}" for c in grille.get('a_verifier', []))}
-
 🟡 SIGNAUX FORTS - candidat prioritaire :
 {chr(10).join(f"- {c}" for c in grille.get('signaux_forts', []))}
-
 ⚠️ POINTS D'ATTENTION :
 {chr(10).join(f"- {c}" for c in grille.get('points_attention', []))}
-
 📊 GRILLE DE SCORING (MAX {grille.get('score_max_total', 14)}) :
 {chr(10).join(f"- {k}: {v}/max" for k, v in grille.get('scores_max', {}).items())}
-
 🎯 SEUILS D'INTERPRETATION :
 {seuils_str}
-
 REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
-
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
-  "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
-  "points_forts": ["liste des points forts avec justifications"],
-  "points_vigilance": ["liste des points de vigilance avec justifications"],
-  "sous_scores": {{
-    {scores_max_str}
-  }},
-  "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
-  "checklist": {{
-    "elim_0": true/false,
-    "elim_1": true/false,
-    "elim_2": true/false,
-    "elim_3": true/false,
-    "elim_4": true/false,
-    "elim_5": true/false,
-    "elim_6": true/false,
-    "verif_0": true/false,
-    "verif_1": true/false,
-    "verif_2": true/false,
-    "verif_3": true/false,
-    "verif_4": true/false,
-    "verif_5": true/false,
-    "verif_6": true/false
-  }},
-  "profils_detectes": {{
-    "chef_agence": false,
-    "gestionnaire_portefeuille": false,
-    "local_corporate": false,
-    "mrc_corporate": false,
-    "cross_selling": false
-  }},
-  "banking_years": 0,
-  "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
-  "anglais_niveau": "aucun/notions/professionnel/bilingue"
+"flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
+"points_forts": ["liste des points forts avec justifications"],
+"points_vigilance": ["liste des points de vigilance avec justifications"],
+"sous_scores": {{
+{scores_max_str}
+}},
+"synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
+"checklist": {{
+"elim_0": true/false,
+"elim_1": true/false,
+"elim_2": true/false,
+"elim_3": true/false,
+"elim_4": true/false,
+"elim_5": true/false,
+"elim_6": true/false,
+"verif_0": true/false,
+"verif_1": true/false,
+"verif_2": true/false,
+"verif_3": true/false,
+"verif_4": true/false,
+"verif_5": true/false,
+"verif_6": true/false
+}},
+"profils_detectes": {{
+"chef_agence": false,
+"gestionnaire_portefeuille": false,
+"local_corporate": false,
+"mrc_corporate": false,
+"cross_selling": false
+}},
+"banking_years": 0,
+"diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
+"anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
-
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
-
     user_message = f"""=== DOCUMENTS A ANALYSER ===
-
 CV DU CANDIDAT :
 {cv_text[:12000]}
-
 LETTRE DE MOTIVATION :
 {lettre_text[:3000] if lettre_text else '(Aucune)'}
-
 ATTESTATIONS :
 {''.join(attestation_texts_list)[:3000] if attestation_texts_list else '(Aucune)'}
-
 === INSTRUCTIONS ===
 Analyse strictement selon la grille. Verifie chaque critere eliminatoire.
 Le score_total est la SOMME des sous-scores.
@@ -1517,10 +1558,7 @@ Fournis une checklist complete avec true/false pour chaque critere.
 Sois rigoureux et professionnel.
 INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate."""
-
     return system_prompt, user_message
-
-
 # =====================================================================
 # ✅ FONCTION IA MISE A JOUR - Reasoning conditionnel
 # =====================================================================
@@ -1540,12 +1578,10 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
             },
             "response_format": {"type": "json_object"}
         }
-        
         # ✅ Reasoning UNIQUEMENT si activé ET supporté par le modèle
         if OPENROUTER_REASONING_ENABLED and supports_reasoning:
             payload["reasoning"] = {"enabled": True, "effort": "medium"}
             logger.info(f"🧠 Reasoning activé pour {model}")
-        
         response = client.chat.completions.create(**payload)
         if response is None:
             return None
@@ -1560,8 +1596,6 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
     except Exception as e:
         logger.warning(f"⚠️ Erreur avec ce modele: {e}")
         return None
-
-
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
         logger.error("❌ Aucun modele IA disponible")
@@ -1572,15 +1606,12 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     if poste not in GRILLE:
         logger.error(f"❌ Poste non trouve dans la grille: {poste}")
         return None
-    
     grille = GRILLE.get(poste, {})
     system_prompt, user_message = build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list)
     if not system_prompt or not user_message:
         return None
-    
     result_text = None
     used_model = None
-    
     for model_config in ACTIVE_MODELS:
         with _ia_semaphore:
             logger.info(f"🔄 Tentative avec {model_config['name']}...")
@@ -1597,22 +1628,17 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 break
             else:
                 logger.warning(f"⚠️ {model_config['name']} n'a pas retourne de reponse valide")
-    
     if not result_text or len(result_text.strip()) < 50:
         logger.error("❌ Tous les modeles IA ont echoue")
         return None
-    
     logger.info(f"✅ Analyse IA terminee: {len(result_text)} caracteres avec {used_model}")
-    
     analyse = parse_json_robust(result_text)
     if analyse is None:
         logger.error("❌ Echec de l'extraction JSON")
         return None
-    
     sous_scores = analyse.get('sous_scores', {})
     max_scores = grille.get('scores_max', {})
     score_max_total = grille.get('score_max_total', 14)
-    
     score_total = 0
     for key, max_val in max_scores.items():
         val = sous_scores.get(key, 0)
@@ -1626,13 +1652,10 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             val = 0
         sous_scores[key] = val
         score_total += val
-    
     score_total = min(score_max_total, max(0, score_total))
-    
     flags_elim = analyse.get('flags_eliminatoires', [])
     if not isinstance(flags_elim, list):
         flags_elim = []
-    
     veritable_eliminatoire = grille.get('eliminatoire', [])
     flags_elim_corriges = []
     for flag in flags_elim:
@@ -1643,7 +1666,6 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 flags_elim_corriges.append(flag)
                 break
     flags_elim = flags_elim_corriges
-    
     checklist = analyse.get('checklist', {})
     if not checklist or len(checklist) == 0:
         keys_list = list(max_scores.keys())
@@ -1655,15 +1677,12 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 checklist[f"verif_{i}"] = sous_scores.get(keys_list[i], 0) >= 1
             else:
                 checklist[f"verif_{i}"] = False
-    
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
     decision = get_recommandation_from_score(score_total, flags_elim, score_max_total, seuils)
     statut = get_statut_from_decision(decision, flags_elim)
-    
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    
     result = {
         'poste': poste,
         'score': score_total,
@@ -1712,8 +1731,6 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         }
     }
     return result
-
-
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
         if not force and not is_poste_actif(poste):
@@ -1724,22 +1741,19 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_auto_date": datetime.datetime.now().isoformat()
                 }).eq('token', token).execute()
             return
-        
         if isinstance(attestation_filenames, str):
             try:
                 attestation_filenames = json.loads(attestation_filenames) if attestation_filenames else []
             except Exception:
                 attestation_filenames = [attestation_filenames] if attestation_filenames else []
-        
         cv_text = ""
         if cv_filename:
             cv_bytes = download_file_from_supabase_robust(cv_filename)
             if cv_bytes:
                 cv_text = extract_text_robust_from_bytes(cv_bytes, cv_filename)
-            if len(cv_text) > MAX_TEXT_SIZE:
-                cv_text = cv_text[:MAX_TEXT_SIZE]
+                if len(cv_text) > MAX_TEXT_SIZE:
+                    cv_text = cv_text[:MAX_TEXT_SIZE]
             logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
-        
         if not cv_text or len(cv_text.strip()) < 30:
             logger.warning(f"CV manquant ou vide pour {token}")
             if supabase:
@@ -1750,16 +1764,14 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_status": "error"
                 }).eq('token', token).execute()
             return
-        
         lm_text = ""
         if lettre_filename:
             lm_bytes = download_file_from_supabase_robust(lettre_filename)
             if lm_bytes:
                 lm_text = extract_text_robust_from_bytes(lm_bytes, lettre_filename)
-            if len(lm_text) > MAX_TEXT_SIZE:
-                lm_text = lm_text[:MAX_TEXT_SIZE]
+                if len(lm_text) > MAX_TEXT_SIZE:
+                    lm_text = lm_text[:MAX_TEXT_SIZE]
             logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
-        
         att_texts = []
         for fn in (attestation_filenames or []):
             if fn:
@@ -1770,7 +1782,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                         t = t[:MAX_TEXT_SIZE]
                     if t:
                         att_texts.append(t)
-        
         if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
             logger.error("❌ Aucun modele IA disponible - impossible d'analyser")
             if supabase:
@@ -1781,7 +1792,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_status": "error"
                 }).eq('token', token).execute()
             return
-        
         result = analyze_cv_with_ia_only(cv_text, lm_text, att_texts, poste)
         if not result:
             logger.error(f"❌ Analyse IA echouee pour {token} (tous les modeles)")
@@ -1791,7 +1801,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_error": "L'analyse IA a echoue avec tous les modeles"
                 }).eq('token', token).execute()
             return
-        
         score = result.get('score', 0)
         score_max = result.get('score_max', 14)
         decision = result.get('decision', 'Rejet')
@@ -1804,7 +1813,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         points_vigilance = result.get('points_vigilance', [])
         synthese = result.get('synthese', '')
         analyse_details = result.get('analyse_details', {})
-        
         if supabase:
             update_data = {
                 "score": str(score),
@@ -1818,10 +1826,8 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 "checklist": json.dumps(checklist, ensure_ascii=False)
             }
             supabase.table('candidats').update(update_data).eq('token', token).execute()
-        
         model_used = analyse_details.get('model_used', 'Inconnu')
         logger.info(f"[{decision}] Score {token}: {score}/{score_max} → statut: {statut} (modele: {model_used}, flags: {len(flags_elim)})")
-    
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -1834,8 +1840,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 }).eq('token', token).execute()
             except:
                 pass
-
-
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
         return None
@@ -1942,8 +1946,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
         return None
-
-
 def generate_csv_report_enhanced(candidats, poste_filter=""):
     sorted_candidats = sort_candidats(candidats)
     output = io.StringIO()
@@ -1973,8 +1975,6 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
             statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif
         ])
     return output.getvalue()
-
-
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
     if not REPORTLAB_AVAILABLE:
         return None
@@ -2069,8 +2069,6 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation PDF: {e}")
         return None
-
-
 def generate_word_report_enhanced(candidats, poste_filter=""):
     if not DOCX_AVAILABLE:
         return None
@@ -2141,26 +2139,23 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation Word: {e}")
         return None
-
-
 # =====================================================================
 # ROUTES API
 # =====================================================================
 @app.route('/api/postes', methods=['GET'])
 def get_postes():
+    # Utilise les variables globales (qui peuvent venir de Supabase via sync_postes_to_memory)
     return jsonify({"postes": POSTES, "postes_actifs": POSTES_ACTIFS, "postes_clotures": POSTES_CLOTURES}), 200
-
 @app.route('/api/postes/actifs', methods=['GET'])
 def get_postes_actifs():
     return jsonify(POSTES_ACTIFS), 200
-
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
+    # Utilise la grille en mémoire (peut venir de Supabase)
     g = GRILLE.get(poste)
     if not g:
         return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
     return jsonify(g), 200
-
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 def login():
     if request.method == 'OPTIONS':
@@ -2186,7 +2181,6 @@ def login():
         except Exception as e:
             logger.error(f"Erreur login: {e}")
     return jsonify({'error': 'Identifiants incorrects'}), 401
-
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
     try:
@@ -2195,6 +2189,7 @@ def postuler():
         email = (request.form.get('email') or '').strip().lower()
         telephone = (request.form.get('telephone') or '').strip()
         poste = (request.form.get('poste') or '').strip()
+        # Vérification : le poste doit exister dans la liste dynamique
         if not nom or not prenom or not email or poste not in POSTES:
             return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
         if supabase:
@@ -2269,17 +2264,11 @@ def postuler():
             nom_complet = f"{prenom} {nom}".strip()
             sujet_confirmation = f"Confirmation de candidature – {poste}"
             corps_confirmation = f"""Bonjour {nom_complet},
-
 Nous accusons reception de votre candidature pour le poste de {poste}.
-
 Votre dossier sera analyse par notre systeme d'intelligence artificielle dans les plus brefs delais.
-
 Vous recevrez une notification lorsque l'analyse sera terminee.
-
 Sans reponse de notre part sous deux (2) semaines, veuillez considerer que votre candidature n'a pas ete retenue.
-
 Pour toute information : contact@cdotchad.com.
-
 Cordialement,
 L'equipe RecrutBank"""
             threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
@@ -2295,7 +2284,6 @@ L'equipe RecrutBank"""
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/candidats/statut/<token>', methods=['GET'])
 def get_statut(token):
     if supabase:
@@ -2305,7 +2293,6 @@ def get_statut(token):
             hidden = {'cv_filename', 'lettre_filename', 'attestation_filenames', 'checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown'}
             return jsonify({k: v for k, v in data.items() if k not in hidden}), 200
     return jsonify({'error': 'Candidature introuvable'}), 404
-
 @app.route('/api/recruteur/stats', methods=['GET'])
 @jwt_required()
 def get_stats():
@@ -2325,7 +2312,6 @@ def get_stats():
         counts[p] = counts.get(p, 0) + 1
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
     return jsonify(stats), 200
-
 @app.route('/api/recruteur/postes/stats', methods=['GET'])
 @jwt_required()
 def get_postes_stats():
@@ -2360,7 +2346,6 @@ def get_postes_stats():
             'eligible_reanalyse': False
         }
     }), 200
-
 @app.route('/api/recruteur/candidats', methods=['GET'])
 @jwt_required()
 def list_candidats():
@@ -2400,7 +2385,6 @@ def list_candidats():
         result.append(c)
     result = sort_candidats(result)
     return jsonify(result), 200
-
 @app.route('/api/recruteur/candidats/<token>', methods=['GET'])
 @jwt_required()
 def get_candidat_detail(token):
@@ -2423,7 +2407,6 @@ def get_candidat_detail(token):
             except Exception:
                 pass
     return jsonify(data), 200
-
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
 @jwt_required()
 def update_candidat(token):
@@ -2451,7 +2434,6 @@ def update_candidat(token):
         update_data["decision"] = "Entretien - Decision du recruteur"
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
-
 @app.route('/api/recruteur/candidats/<token>/analyze', methods=['POST'])
 @jwt_required()
 def trigger_analyze(token):
@@ -2484,7 +2466,6 @@ def trigger_analyze(token):
         'token': token,
         'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
     }), 202
-
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
 @jwt_required()
 def get_reanalyze_status():
@@ -2515,7 +2496,6 @@ def get_reanalyze_status():
     except Exception as e:
         logger.error(f"Erreur reanalyze-status: {e}")
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/recruteur/reanalyze-one/<token>', methods=['POST'])
 @jwt_required()
 def reanalyze_one_candidate(token):
@@ -2548,7 +2528,6 @@ def reanalyze_one_candidate(token):
     except Exception as e:
         logger.error(f"Erreur reanalyze-one: {e}")
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/recruteur/reanalyze-all', methods=['POST'])
 @jwt_required()
 def reanalyze_all_candidates():
@@ -2620,10 +2599,10 @@ def reanalyze_all_candidates():
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
 @jwt_required()
 def reanalyze_by_poste(poste):
+    # Vérification dans la liste dynamique
     if poste not in POSTES:
         return jsonify({'error': f'Poste inconnu: {poste}'}), 400
     if not is_poste_actif(poste):
@@ -2696,7 +2675,6 @@ def reanalyze_by_poste(poste):
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/recruteur/cleanup-closed', methods=['POST'])
 @jwt_required()
 def cleanup_closed_statuses():
@@ -2713,7 +2691,6 @@ def cleanup_closed_statuses():
         'fixed': fixed,
         'postes_concernes': POSTES_CLOTURES
     }), 200
-
 # =====================================================================
 # TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
 # =====================================================================
@@ -2744,7 +2721,6 @@ def download_upload(filename):
     except Exception as e:
         logger.error(f"Erreur telechargement upload {filename}: {e}")
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/recruteur/export/<fmt>', methods=['GET'])
 @jwt_required()
 def export_candidates(fmt):
@@ -2824,7 +2800,6 @@ def export_candidates(fmt):
         traceback.print_exc()
         logger.error(f"Erreur export: {e}")
         return jsonify({'error': str(e)}), 500
-
 # =====================================================================
 # TELECHARGEMENT DES DOSSIERS EN ZIP
 # =====================================================================
@@ -2840,7 +2815,6 @@ def _cleanup_zip_jobs():
             except Exception:
                 pass
             del _ZIP_JOBS[job_id]
-
 def _build_zip_job(job_id, candidats, poste_filter):
     try:
         with _ZIP_JOBS_LOCK:
@@ -2893,7 +2867,6 @@ def _build_zip_job(job_id, candidats, poste_filter):
         with _ZIP_JOBS_LOCK:
             _ZIP_JOBS[job_id]['status'] = 'error'
             _ZIP_JOBS[job_id]['error'] = str(e)
-
 @app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
 @jwt_required()
 def start_zip_dossiers():
@@ -2943,7 +2916,6 @@ def start_zip_dossiers():
     except Exception as e:
         logger.error(f"Erreur start ZIP: {e}")
         return jsonify({'error': str(e)}), 500
-
 @app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
 @jwt_required()
 def get_zip_status(job_id):
@@ -2957,7 +2929,6 @@ def get_zip_status(job_id):
             'total': job.get('total', 0),
             'error': job.get('error', None)
         }), 200
-
 @app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
 @jwt_required()
 def download_zip_dossiers(job_id):
@@ -2970,24 +2941,23 @@ def download_zip_dossiers(job_id):
         tmp_path = job.get('path')
         if not tmp_path or not os.path.exists(tmp_path):
             return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
-    def cleanup_after_send(path):
-        time.sleep(2)
-        try:
-            if os.path.exists(path):
-                os.remove(path)
-            with _ZIP_JOBS_LOCK:
-                if job_id in _ZIP_JOBS:
-                    del _ZIP_JOBS[job_id]
-        except Exception:
-            pass
-    threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
-    return send_file(
-        tmp_path,
-        mimetype='application/zip',
-        as_attachment=True,
-        download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
-    )
-
+        def cleanup_after_send(path):
+            time.sleep(2)
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                with _ZIP_JOBS_LOCK:
+                    if job_id in _ZIP_JOBS:
+                        del _ZIP_JOBS[job_id]
+            except Exception:
+                pass
+        threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
+        return send_file(
+            tmp_path,
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        )
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=False)
