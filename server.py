@@ -6,15 +6,18 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
 import logging
+
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('pdfminer').setLevel(logging.WARNING)
 logging.getLogger('pdfplumber').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
+
 try:
     import pdfplumber
     PDFPLUMBER_AVAILABLE = True
@@ -64,39 +67,45 @@ try:
 except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"❌ Erreur import OpenAI: {e}")
+
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+
+# =====================================================================
+# ✅ SÉCURITÉ : CLÉ API POUR L'INTÉGRATION AVEC CDOTCHAD
+# =====================================================================
+CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
+
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
 logger.info(f"🔑 DEEPSEEK_API_KEY: {'✅ Presente' if DEEPSEEK_API_KEY else '❌ Manquante'}")
+logger.info(f"🔑 CDOTCHAD_API_KEY: {'✅ Configuree' if CDOTCHAD_API_KEY else '❌ Manquante'}")
+
 _client = None
 _PROVIDER = "None"
 _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
+
 # =====================================================================
-# ✅ CONFIGURATION DES MODELES IA (MISE A JOUR)
-# Modèles gratuits validés par benchmark + filet de sécurité
+# ✅ CONFIGURATION DES MODELES IA
 # =====================================================================
 OPENROUTER_MODELS = [
-    # --- TIER 1 : Nemotron 3 Ultra (gratuit, 13/14, 24s) ---
     {
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         "priority": 1,
         "supports_reasoning": False,
     },
-    # --- TIER 2 : ERNIE 5.5 Flash (gratuit, 1M ctx, reasoning optionnel) ---
     {
         "name": "ERNIE 5.5 Flash",
         "model": os.getenv("IA_MODEL_2", "baidu/ernie-5.5-flash-preview:free"),
         "priority": 2,
         "supports_reasoning": False,
     },
-    # --- TIER 3 : OpenRouter Free Router (filet de sécurité) ---
     {
         "name": "OpenRouter Free Router",
         "model": os.getenv("IA_MODEL_3", "openrouter/free"),
@@ -107,6 +116,7 @@ OPENROUTER_MODELS = [
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "3"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "120"))
+
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
@@ -172,7 +182,9 @@ def initialize_ia_clients():
     else:
         IA_ANALYSE_ACTIVE = False
         logger.warning("⚠️ AUCUN MODELE IA DISPONIBLE")
+
 initialize_ia_clients()
+
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "5")))
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
@@ -183,7 +195,11 @@ _ZIP_JOBS = {}
 _ZIP_JOBS_LOCK = threading.Lock()
 _ZIP_JOBS_MAX_AGE_SECONDS = 3600
 _ZIP_MAX_WORKERS = int(os.getenv("ZIP_MAX_WORKERS", "25"))
+
 app = Flask(__name__)
+# ✅ AFFICHAGE JSON PROPRE DANS LE NAVIGATEUR
+app.config['JSONIFY_PRETTYPRINT_REGULAR'] = True
+
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
     "https://backend1-fiq5.onrender.com",
@@ -194,54 +210,43 @@ CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        "allow_headers": ["Content-Type", "Authorization", "X-Requested-With"],
+        "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "X-API-KEY"],
         "supports_credentials": True,
         "max_age": 600
     }
 })
+
 @app.after_request
 def after_request(response):
-    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With')
+    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,X-API-KEY')
     response.headers.add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS,PUT,DELETE')
     response.headers.add('Access-Control-Max-Age', '600')
     if request.method == 'OPTIONS':
         response.status_code = 204
     return response
-@app.route('/', methods=['GET', 'HEAD'])
-def health_check():
-    active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
-    return jsonify({
-        'status': 'ok',
-        'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v13.5-free-models',
-        'features': {
-            'ia_available': IA_ANALYSE_ACTIVE,
-            'ia_models': active_models,
-            'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': '100% IA avec fallback multi-modeles gratuits',
-            'scoring_max': 14,
-            'postes_actifs': POSTES_ACTIFS,
-            'postes_clotures': POSTES_CLOTURES,
-            'version': 'v13.5-free-models'
-        }
-    }), 200
+
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
 jwt = JWTManager(app)
+
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "candidatures")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
+
 app.config['SMTP_HOST'] = os.getenv('SMTP_HOST', 'smtp.gmail.com')
 app.config['SMTP_PORT'] = int(os.getenv('SMTP_PORT', 587))
 app.config['SMTP_USER'] = os.getenv('SMTP_USER', '')
 app.config['SMTP_PASSWORD'] = os.getenv('SMTP_PASSWORD', '')
 app.config['SMTP_FROM'] = os.getenv('SMTP_FROM', 'RecrutBank RH <oualoumidjeupisne@gmail.com>')
 app.config['SMTP_USE_TLS'] = os.getenv('SMTP_USE_TLS', 'true').lower() == 'true'
+
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'txt'}
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
         return None
@@ -256,6 +261,7 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     except Exception as e:
         logger.error(f"Upload error: {e}")
         return None
+
 def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BASE_DELAY, max_delay=DOWNLOAD_MAX_DELAY):
     def decorator(func):
         def wrapper(*args, **kwargs):
@@ -280,6 +286,7 @@ def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BAS
             raise last_exception
         return wrapper
     return decorator
+
 @retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES)
 def download_file_from_supabase_robust(blob_name):
     if not supabase:
@@ -291,6 +298,7 @@ def download_file_from_supabase_robust(blob_name):
         except Exception as e:
             logger.error(f"Erreur telechargement {blob_name}: {e}")
             raise
+
 def download_file_from_supabase(blob_name):
     if not supabase:
         return None
@@ -303,6 +311,7 @@ def download_file_from_supabase(blob_name):
             return download_file_from_supabase_robust(blob_name)
         logger.error(f"Download error: {e}")
         return None
+
 def get_signed_url(blob_name, expiration_minutes=60):
     if not supabase:
         return None
@@ -312,6 +321,7 @@ def get_signed_url(blob_name, expiration_minutes=60):
     except Exception as e:
         logger.error(f"Signed URL error: {e}")
         return None
+
 def send_email(to_email, subject, body):
     import requests
     import re as _re
@@ -337,13 +347,16 @@ def send_email(to_email, subject, body):
         return response.status_code == 201
     except Exception:
         return False
+
 def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode()).hexdigest()
+
 def normalize_spaces(text):
     if not text:
         return ""
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
+
 def normalize_unicode(text):
     if not text:
         return ""
@@ -351,9 +364,11 @@ def normalize_unicode(text):
     text = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', text)
     text = re.sub(r'[\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000]', ' ', text)
     return text.strip()
+
 MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
+
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
         logger.warning(f"PDF trop volumineux: {filename}")
@@ -399,6 +414,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
     return text.strip() if text.strip() else ""
+
 def extract_text_from_docx_robust(file_bytes):
     if not DOCX_AVAILABLE:
         return ""
@@ -456,6 +472,7 @@ def extract_text_from_docx_robust(file_bytes):
         except Exception as e:
             logger.warning(f"Extraction brute echouee: {e}")
     return ""
+
 def extract_text_from_txt(file_bytes):
     if CHARDET_AVAILABLE:
         try:
@@ -476,6 +493,7 @@ def extract_text_from_txt(file_bytes):
         except (UnicodeDecodeError, UnicodeError):
             continue
     return ""
+
 def extract_text_robust_from_bytes(file_bytes, filename):
     if not file_bytes:
         return ""
@@ -491,6 +509,7 @@ def extract_text_robust_from_bytes(file_bytes, filename):
         text = extract_text_from_txt(file_bytes)
         logger.info(f"Extraction TXT {filename}: {len(text)} caracteres")
     return text.strip() if text.strip() else ""
+
 def init_recruteur():
     try:
         if supabase:
@@ -503,7 +522,9 @@ def init_recruteur():
                 }).execute()
     except Exception as e:
         logger.warning(f"Erreur initialisation recruteur : {e}")
+
 init_recruteur()
+
 # =====================================================================
 # LISTE DES POSTES (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
 # =====================================================================
@@ -530,6 +551,7 @@ POSTES_ACTIFS = [
     "Chef de Division MRC (Multinationale et Regionale Corporate)"
 ]
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
+
 # =====================================================================
 # GRILLES D'EVALUATION (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
 # =====================================================================
@@ -1236,15 +1258,11 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
     "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
 }
+
 # =====================================================================
 # ✅ GESTION DYNAMIQUE DES POSTES - Synchronisation avec Supabase
 # =====================================================================
 def sync_postes_to_memory():
-    """
-    Synchronise les variables globales POSTES, POSTES_ACTIFS et GRILLE
-    depuis la table postes_config de Supabase.
-    Filet de sécurité : si la DB est indisponible, on garde les valeurs en dur.
-    """
     global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
     if not supabase:
         logger.warning("⚠️ Supabase non configuré - utilisation des listes en dur")
@@ -1252,11 +1270,9 @@ def sync_postes_to_memory():
     try:
         response = supabase.table('postes_config').select('*').order('poste').execute()
         if response.data and len(response.data) > 0:
-            # Mise à jour des listes
             POSTES = [row['poste'] for row in response.data]
             POSTES_ACTIFS = [row['poste'] for row in response.data if row.get('is_actif', True)]
             POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
-            # Reconstruction de la grille
             GRILLE = {}
             for row in response.data:
                 GRILLE[row['poste']] = {
@@ -1278,17 +1294,18 @@ def sync_postes_to_memory():
     except Exception as e:
         logger.error(f"⚠️ Erreur sync_postes_to_memory: {e} - utilisation des listes en dur")
         return False
-# Appel au démarrage (après init de supabase)
+
 sync_postes_to_memory()
+
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
+
 # =====================================================================
-# ✅ ROUTES ADMIN - Gestion dynamique des postes (protégées par JWT)
+# ✅ ROUTES ADMIN
 # =====================================================================
 @app.route('/api/admin/postes', methods=['GET'])
 @jwt_required()
 def get_all_postes_config():
-    """Liste tous les postes configurés (avec leurs grilles)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
@@ -1297,10 +1314,10 @@ def get_all_postes_config():
     except Exception as e:
         logger.error(f"Erreur get_all_postes_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
-    """Crée ou met à jour un poste (upsert)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     data = request.get_json(silent=True)
@@ -1309,7 +1326,6 @@ def save_poste_config():
     poste_name = data.get('poste', '').strip()
     if not poste_name:
         return jsonify({'error': 'Nom du poste requis'}), 400
-    # Nettoyage et normalisation des données
     def safe_list(val):
         if isinstance(val, list):
             return [str(v).strip() for v in val if str(v).strip()]
@@ -1339,23 +1355,20 @@ def save_poste_config():
         'score_max_total': int(data.get('score_max_total', 14))
     }
     try:
-        # Upsert : insère ou met à jour
         supabase.table('postes_config').upsert(payload).execute()
-        # Mise à jour immédiate en mémoire pour que l'IA utilise les nouvelles règles
         sync_postes_to_memory()
         logger.info(f"✅ Poste sauvegardé et synchronisé: {poste_name} (actif={payload['is_actif']})")
         return jsonify({'message': 'Poste sauvegardé avec succès', 'data': payload}), 200
     except Exception as e:
         logger.error(f"Erreur save_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
-    """Supprime un poste de la configuration"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
-        # Vérifier qu'il n'y a pas de candidatures pour ce poste
         response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
         if response.data and len(response.data) > 0:
             return jsonify({
@@ -1368,6 +1381,7 @@ def delete_poste_config(poste_name):
     except Exception as e:
         logger.error(f"Erreur delete_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 # =====================================================================
 # FONCTIONS UTILITAIRES
 # =====================================================================
@@ -1377,10 +1391,8 @@ def parse_json_robust(result_text):
         return None
     try:
         analyse = json.loads(result_text.strip())
-        logger.info("✅ JSON parse avec succes")
         return analyse
     except json.JSONDecodeError as e:
-        logger.warning(f"⚠️ Erreur parsing JSON direct: {e}")
         cleaned_text = result_text
         cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
         cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
@@ -1391,10 +1403,8 @@ def parse_json_robust(result_text):
         cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
         try:
             analyse = json.loads(cleaned_text)
-            logger.info("✅ JSON parse apres nettoyage")
             return analyse
         except json.JSONDecodeError as e2:
-            logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
             json_patterns = [
                 r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?',
                 r'(\{[\s\S]*\})',
@@ -1407,12 +1417,11 @@ def parse_json_robust(result_text):
                         try:
                             parsed = json.loads(match.strip())
                             if isinstance(parsed, (dict, list)):
-                                logger.info("✅ JSON extrait avec regex")
                                 return parsed
                         except json.JSONDecodeError:
                             continue
-            logger.error("❌ Aucun JSON trouve dans la reponse")
             return None
+
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try:
         s = float(score) if score is not None else 0
@@ -1430,6 +1439,7 @@ def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=N
         return "Potentiel a evaluer en entretien"
     else:
         return "Rejet"
+
 def get_statut_from_decision(decision, flags_elim=None):
     if flags_elim and len(flags_elim) > 0:
         return "rejete"
@@ -1441,6 +1451,7 @@ def get_statut_from_decision(decision, flags_elim=None):
         return "entretien"
     else:
         return "rejete"
+
 def sort_candidats(candidats):
     statut_order = {'retenu': 0, 'entretien': 1, 'en_attente': 2, 'rejete': 3}
     def get_score(candidat):
@@ -1452,6 +1463,7 @@ def sort_candidats(candidats):
         statut_order.get(x.get('statut', 'en_attente'), 99),
         -get_score(x)
     ))
+
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
     if not grille:
@@ -1559,9 +1571,7 @@ Sois rigoureux et professionnel.
 INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate."""
     return system_prompt, user_message
-# =====================================================================
-# ✅ FONCTION IA MISE A JOUR - Reasoning conditionnel
-# =====================================================================
+
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False):
     try:
         payload = {
@@ -1578,7 +1588,6 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
             },
             "response_format": {"type": "json_object"}
         }
-        # ✅ Reasoning UNIQUEMENT si activé ET supporté par le modèle
         if OPENROUTER_REASONING_ENABLED and supports_reasoning:
             payload["reasoning"] = {"enabled": True, "effort": "medium"}
             logger.info(f"🧠 Reasoning activé pour {model}")
@@ -1596,6 +1605,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
     except Exception as e:
         logger.warning(f"⚠️ Erreur avec ce modele: {e}")
         return None
+
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
         logger.error("❌ Aucun modele IA disponible")
@@ -1731,6 +1741,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         }
     }
     return result
+
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
         if not force and not is_poste_actif(poste):
@@ -1840,6 +1851,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 }).eq('token', token).execute()
             except:
                 pass
+
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
         return None
@@ -1946,6 +1958,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
         return None
+
 def generate_csv_report_enhanced(candidats, poste_filter=""):
     sorted_candidats = sort_candidats(candidats)
     output = io.StringIO()
@@ -1975,6 +1988,7 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
             statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif
         ])
     return output.getvalue()
+
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
     if not REPORTLAB_AVAILABLE:
         return None
@@ -2069,6 +2083,7 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation PDF: {e}")
         return None
+
 def generate_word_report_enhanced(candidats, poste_filter=""):
     if not DOCX_AVAILABLE:
         return None
@@ -2139,23 +2154,25 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation Word: {e}")
         return None
+
 # =====================================================================
 # ROUTES API
 # =====================================================================
 @app.route('/api/postes', methods=['GET'])
 def get_postes():
-    # Utilise les variables globales (qui peuvent venir de Supabase via sync_postes_to_memory)
     return jsonify({"postes": POSTES, "postes_actifs": POSTES_ACTIFS, "postes_clotures": POSTES_CLOTURES}), 200
+
 @app.route('/api/postes/actifs', methods=['GET'])
 def get_postes_actifs():
     return jsonify(POSTES_ACTIFS), 200
+
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
-    # Utilise la grille en mémoire (peut venir de Supabase)
     g = GRILLE.get(poste)
     if not g:
         return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
     return jsonify(g), 200
+
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 def login():
     if request.method == 'OPTIONS':
@@ -2181,15 +2198,23 @@ def login():
         except Exception as e:
             logger.error(f"Erreur login: {e}")
     return jsonify({'error': 'Identifiants incorrects'}), 401
+
+# =====================================================================
+# ✅ ROUTE POSTULER SÉCURISÉE POUR CDOTCHAD
+# =====================================================================
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
+    # ✅ SÉCURITÉ : Vérification de la clé API
+    if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY:
+        logger.warning(f"⚠️ Tentative d'accès non autorisé à /postuler depuis {request.remote_addr}")
+        return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
+
     try:
         nom = (request.form.get('nom') or '').strip()
         prenom = (request.form.get('prenom') or '').strip()
         email = (request.form.get('email') or '').strip().lower()
         telephone = (request.form.get('telephone') or '').strip()
         poste = (request.form.get('poste') or '').strip()
-        # Vérification : le poste doit exister dans la liste dynamique
         if not nom or not prenom or not email or poste not in POSTES:
             return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
         if supabase:
@@ -2284,6 +2309,7 @@ L'equipe RecrutBank"""
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/candidats/statut/<token>', methods=['GET'])
 def get_statut(token):
     if supabase:
@@ -2293,6 +2319,7 @@ def get_statut(token):
             hidden = {'cv_filename', 'lettre_filename', 'attestation_filenames', 'checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown'}
             return jsonify({k: v for k, v in data.items() if k not in hidden}), 200
     return jsonify({'error': 'Candidature introuvable'}), 404
+
 @app.route('/api/recruteur/stats', methods=['GET'])
 @jwt_required()
 def get_stats():
@@ -2312,6 +2339,7 @@ def get_stats():
         counts[p] = counts.get(p, 0) + 1
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
     return jsonify(stats), 200
+
 @app.route('/api/recruteur/postes/stats', methods=['GET'])
 @jwt_required()
 def get_postes_stats():
@@ -2346,6 +2374,7 @@ def get_postes_stats():
             'eligible_reanalyse': False
         }
     }), 200
+
 @app.route('/api/recruteur/candidats', methods=['GET'])
 @jwt_required()
 def list_candidats():
@@ -2385,6 +2414,7 @@ def list_candidats():
         result.append(c)
     result = sort_candidats(result)
     return jsonify(result), 200
+
 @app.route('/api/recruteur/candidats/<token>', methods=['GET'])
 @jwt_required()
 def get_candidat_detail(token):
@@ -2407,6 +2437,7 @@ def get_candidat_detail(token):
             except Exception:
                 pass
     return jsonify(data), 200
+
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
 @jwt_required()
 def update_candidat(token):
@@ -2434,6 +2465,7 @@ def update_candidat(token):
         update_data["decision"] = "Entretien - Decision du recruteur"
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
+
 @app.route('/api/recruteur/candidats/<token>/analyze', methods=['POST'])
 @jwt_required()
 def trigger_analyze(token):
@@ -2466,6 +2498,7 @@ def trigger_analyze(token):
         'token': token,
         'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
     }), 202
+
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
 @jwt_required()
 def get_reanalyze_status():
@@ -2496,6 +2529,7 @@ def get_reanalyze_status():
     except Exception as e:
         logger.error(f"Erreur reanalyze-status: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-one/<token>', methods=['POST'])
 @jwt_required()
 def reanalyze_one_candidate(token):
@@ -2528,6 +2562,7 @@ def reanalyze_one_candidate(token):
     except Exception as e:
         logger.error(f"Erreur reanalyze-one: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-all', methods=['POST'])
 @jwt_required()
 def reanalyze_all_candidates():
@@ -2591,373 +2626,39 @@ def reanalyze_all_candidates():
             'reanalyzed_count': reanalyzed_count,
             'total_candidates': len(candidates_to_reanalyze),
             'skipped_closed_posts': candidates_skipped,
-            'workers_used': MAX_WORKERS,
-            'elapsed_seconds': round(elapsed, 1),
-            'errors': errors[:10]
-        }), 202
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
-@app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
-@jwt_required()
-def reanalyze_by_poste(poste):
-    # Vérification dans la liste dynamique
-    if poste not in POSTES:
-        return jsonify({'error': f'Poste inconnu: {poste}'}), 400
-    if not is_poste_actif(poste):
-        return jsonify({
-            'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.',
-            'poste': poste,
-            'statut': 'cloture',
-            'postes_actifs': POSTES_ACTIFS
-        }), 403
-    try:
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
-        response = supabase.table('candidats').select('*').eq('poste', poste).execute()
-        keys = response.data if response.data else []
-        if not keys:
-            return jsonify({'message': f'Aucune candidature pour le poste "{poste}"'}), 200
-        candidates_with_cv = [k for k in keys if k.get('cv_filename')]
-        if not candidates_with_cv:
-            return jsonify({'message': f'Aucun CV trouve pour le poste "{poste}"'}), 200
-        now_iso = datetime.datetime.now().isoformat()
-        for data in candidates_with_cv:
-            try:
-                supabase.table('candidats').update({
-                    "analyse_status": "reanalyzing",
-                    "reanalyze_trigger": now_iso,
-                    "reanalyze_reason": f"Reanalyse manuelle parallele : {poste}"
-                }).eq('token', data.get('token')).execute()
-            except Exception:
-                pass
-        def analyze_one(data):
-            try:
-                token = data.get('token')
-                cv_fn = data.get('cv_filename')
-                lm_fn = data.get('lettre_filename')
-                att_raw = data.get('attestation_filenames', '[]')
-                if not cv_fn:
-                    return (token, False, "CV manquant")
-                run_analysis_for_candidat(token, cv_fn, lm_fn, att_raw, poste, True)
-                return (token, True, "OK")
-            except Exception as e:
-                return (data.get('token'), False, str(e))
-        MAX_WORKERS = min(8, len(candidates_with_cv))
-        start_time = time.time()
-        reanalyzed_count = 0
-        errors = []
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            futures = [executor.submit(analyze_one, c) for c in candidates_with_cv]
-            for future in as_completed(futures):
-                try:
-                    token, success, msg = future.result(timeout=300)
-                    if success:
-                        reanalyzed_count += 1
-                    else:
-                        errors.append(f"Token {token}: {msg}")
-                except Exception as e:
-                    errors.append(f"Erreur: {str(e)}")
-        elapsed = time.time() - start_time
-        gc.collect()
-        return jsonify({
-            'message': f'Reanalyse terminee pour le poste "{poste}"',
-            'poste': poste,
-            'statut': 'actif',
-            'reanalyzed_count': reanalyzed_count,
-            'total_candidates': len(candidates_with_cv),
-            'workers_used': MAX_WORKERS,
-            'elapsed_seconds': round(elapsed, 1),
-            'errors': errors[:10]
-        }), 202
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
-@app.route('/api/recruteur/cleanup-closed', methods=['POST'])
-@jwt_required()
-def cleanup_closed_statuses():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
-    response = supabase.table('candidats').select('token, poste, analyse_status').execute()
-    fixed = 0
-    for row in (response.data or []):
-        if row.get('poste') in POSTES_CLOTURES and row.get('analyse_status') in ('reanalyzing', 'pending'):
-            supabase.table('candidats').update({"analyse_status": "completed"}).eq('token', row['token']).execute()
-            fixed += 1
-    return jsonify({
-        'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)',
-        'fixed': fixed,
-        'postes_concernes': POSTES_CLOTURES
-    }), 200
-# =====================================================================
-# TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
-# =====================================================================
-@app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
-def download_upload(filename):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
-    try:
-        file_bytes = download_file_from_supabase_robust(filename)
-        if not file_bytes:
-            return jsonify({'error': 'Fichier introuvable'}), 404
-        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
-        mimetype = 'application/octet-stream'
-        if ext == 'pdf':
-            mimetype = 'application/pdf'
-        elif ext == 'docx':
-            mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        elif ext == 'doc':
-            mimetype = 'application/msword'
-        elif ext == 'txt':
-            mimetype = 'text/plain'
-        return send_file(
-            io.BytesIO(file_bytes),
-            mimetype=mimetype,
-            as_attachment=False,
-            download_name=filename
-        )
-    except Exception as e:
-        logger.error(f"Erreur telechargement upload {filename}: {e}")
-        return jsonify({'error': str(e)}), 500
-@app.route('/api/recruteur/export/<fmt>', methods=['GET'])
-@jwt_required()
-def export_candidates(fmt):
-    try:
-        poste_filter = request.args.get('poste', '')
-        statut_filter = request.args.get('statut', '')
-        date_start = request.args.get('date_start', '')
-        date_end = request.args.get('date_end', '')
-        min_score = request.args.get('min_score', type=int)
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
-        response = supabase.table('candidats').select('*').execute()
-        all_candidats = response.data if response.data else []
-        result = []
-        for c in all_candidats:
-            c['id'] = c.get('token', '')
-            if poste_filter and c.get('poste') != poste_filter:
-                continue
-            if statut_filter and c.get('statut', 'en_attente') != statut_filter:
-                continue
-            if min_score is not None:
-                try:
-                    if int(float(c.get('score', 0))) < min_score:
-                        continue
-                except (ValueError, TypeError):
-                    continue
-            if date_start or date_end:
-                dc = c.get('date_candidature', '')
-                if dc:
-                    try:
-                        dc_date = dc[:10]
-                        if date_start and dc_date < date_start:
-                            continue
-                        if date_end and dc_date > date_end:
-                            continue
-                    except Exception:
-                        pass
-            for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
-                if c.get(field):
-                    try:
-                        c[f'{field}_parsed'] = json.loads(c[field])
-                    except Exception:
-                        pass
-            result.append(c)
-        result = sort_candidats(result)
-        poste_label = poste_filter if poste_filter else "Tous les postes"
-        ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
-        if fmt == 'excel':
-            buf = generate_excel_report_enhanced(result, poste_label)
-            if not buf:
-                return jsonify({'error': 'Erreur generation Excel'}), 500
-            filename = f"candidatures_{ts}.xlsx"
-            return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name=filename)
-        elif fmt == 'pdf':
-            buf = generate_pdf_report_enhanced(result, poste_label)
-            if not buf:
-                return jsonify({'error': 'Erreur generation PDF'}), 500
-            filename = f"candidatures_{ts}.pdf"
-            return send_file(buf, mimetype='application/pdf', as_attachment=True, download_name=filename)
-        elif fmt == 'word':
-            buf = generate_word_report_enhanced(result, poste_label)
-            if not buf:
-                return jsonify({'error': 'Erreur generation Word'}), 500
-            filename = f"candidatures_{ts}.docx"
-            return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document', as_attachment=True, download_name=filename)
-        elif fmt == 'csv':
-            csv_str = generate_csv_report_enhanced(result, poste_label)
-            if not csv_str:
-                return jsonify({'error': 'Erreur generation CSV'}), 500
-            filename = f"candidatures_{ts}.csv"
-            csv_bytes = io.BytesIO(csv_str.encode('utf-8-sig'))
-            return send_file(csv_bytes, mimetype='text/csv; charset=utf-8', as_attachment=True, download_name=filename)
-        else:
-            return jsonify({'error': f'Format inconnu: {fmt}. Utilisez excel, pdf, word ou csv.'}), 400
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        logger.error(f"Erreur export: {e}")
-        return jsonify({'error': str(e)}), 500
-# =====================================================================
-# TELECHARGEMENT DES DOSSIERS EN ZIP
-# =====================================================================
-def _cleanup_zip_jobs():
-    now = time.time()
-    with _ZIP_JOBS_LOCK:
-        expired = [job_id for job_id, job in _ZIP_JOBS.items() if now - job.get('created', 0) > _ZIP_JOBS_MAX_AGE_SECONDS]
-        for job_id in expired:
-            try:
-                tmp_path = _ZIP_JOBS[job_id].get('path')
-                if tmp_path and os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-            except Exception:
-                pass
-            del _ZIP_JOBS[job_id]
-def _build_zip_job(job_id, candidats, poste_filter):
-    try:
-        with _ZIP_JOBS_LOCK:
-            _ZIP_JOBS[job_id]['status'] = 'running'
-            _ZIP_JOBS[job_id]['total'] = len(candidats)
-            _ZIP_JOBS[job_id]['progress'] = 0
-        tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
-        tmp_path = tmp_file.name
-        tmp_file.close()
-        with _ZIP_JOBS_LOCK:
-            _ZIP_JOBS[job_id]['path'] = tmp_path
-        with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-            for idx, c in enumerate(candidats):
-                if _ZIP_JOBS[job_id].get('status') == 'error':
-                    break
-                cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
-                dossier = c.get('numero_dossier', 'SansNumero')
-                folder = f"{dossier}_{cand_name}"
-                if c.get('cv_filename'):
-                    try:
-                        data = download_file_from_supabase_robust(c['cv_filename'])
-                        if data:
-                            zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
-                    except Exception as e:
-                        logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
-                if c.get('lettre_filename'):
-                    try:
-                        data = download_file_from_supabase_robust(c['lettre_filename'])
-                        if data:
-                            zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
-                    except Exception as e:
-                        logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
-                atts = c.get('attestation_filenames_parsed', [])
-                if isinstance(atts, str):
-                    try: atts = json.loads(atts)
-                    except: atts = []
-                for att in atts:
-                    try:
-                        data = download_file_from_supabase_robust(att)
-                        if data:
-                            zf.writestr(f"{folder}/Certificat_{att}", data)
-                    except Exception as e:
-                        logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
-                with _ZIP_JOBS_LOCK:
-                    _ZIP_JOBS[job_id]['progress'] = idx + 1
-        with _ZIP_JOBS_LOCK:
-            _ZIP_JOBS[job_id]['status'] = 'done'
-    except Exception as e:
-        logger.error(f"Erreur generation ZIP job {job_id}: {e}")
-        with _ZIP_JOBS_LOCK:
-            _ZIP_JOBS[job_id]['status'] = 'error'
-            _ZIP_JOBS[job_id]['error'] = str(e)
-@app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
-@jwt_required()
-def start_zip_dossiers():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
-    try:
-        _cleanup_zip_jobs()
-        poste_filter = request.args.get('poste', '')
-        date_start = request.args.get('date_start', '')
-        date_end = request.args.get('date_end', '')
-        response = supabase.table('candidats').select('*').execute()
-        all_candidats = response.data if response.data else []
-        result = []
-        for c in all_candidats:
-            if poste_filter and c.get('poste') != poste_filter:
-                continue
-            if date_start or date_end:
-                dc = c.get('date_candidature', '')
-                if dc:
-                    try:
-                        dc_date = dc[:10]
-                        if date_start and dc_date < date_start:
-                            continue
-                        if date_end and dc_date > date_end:
-                            continue
-                    except Exception:
-                        pass
-            if c.get('attestation_filenames'):
-                try:
-                    c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
-                except Exception:
-                    c['attestation_filenames_parsed'] = []
-            result.append(c)
-        if not result:
-            return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
-        job_id = uuid.uuid4().hex
-        with _ZIP_JOBS_LOCK:
-            _ZIP_JOBS[job_id] = {
-                'status': 'pending',
-                'progress': 0,
-                'total': len(result),
-                'created': time.time(),
-                'path': None
-            }
-        threading.Thread(target=_build_zip_job, args=(job_id, result, poste_filter), daemon=True).start()
-        return jsonify({'job_id': job_id, 'total': len(result)}), 200
-    except Exception as e:
-        logger.error(f"Erreur start ZIP: {e}")
-        return jsonify({'error': str(e)}), 500
-@app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
-@jwt_required()
-def get_zip_status(job_id):
-    with _ZIP_JOBS_LOCK:
-        job = _ZIP_JOBS.get(job_id)
-        if not job:
-            return jsonify({'error': 'Job introuvable ou expiré'}), 404
-        return jsonify({
-            'status': job.get('status', 'pending'),
-            'progress': job.get('progress', 0),
-            'total': job.get('total', 0),
-            'error': job.get('error', None)
+            'errors': errors[:10],
+            'errors_count': len(errors)
         }), 200
-@app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
-@jwt_required()
-def download_zip_dossiers(job_id):
-    with _ZIP_JOBS_LOCK:
-        job = _ZIP_JOBS.get(job_id)
-        if not job:
-            return jsonify({'error': 'Job introuvable ou expiré'}), 404
-        if job.get('status') != 'done':
-            return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
-        tmp_path = job.get('path')
-        if not tmp_path or not os.path.exists(tmp_path):
-            return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
-        def cleanup_after_send(path):
-            time.sleep(2)
-            try:
-                if os.path.exists(path):
-                    os.remove(path)
-                with _ZIP_JOBS_LOCK:
-                    if job_id in _ZIP_JOBS:
-                        del _ZIP_JOBS[job_id]
-            except Exception:
-                pass
-        threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
-        return send_file(
-            tmp_path,
-            mimetype='application/zip',
-            as_attachment=True,
-            download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
-        )
+    except Exception as e:
+        logger.error(f"Erreur reanalyze-all: {e}")
+        return jsonify({'error': str(e)}), 500
+
+# =====================================================================
+# ✅ ROUTE HEALTH CHECK (Placée ici pour avoir accès à toutes les variables)
+# =====================================================================
+@app.route('/', methods=['GET', 'HEAD'])
+def health_check():
+    active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
+    return jsonify({
+        'status': 'ok',
+        'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
+        'version': 'v13.5-free-models',
+        'features': {
+            'ia_available': IA_ANALYSE_ACTIVE,
+            'ia_models': active_models,
+            'active_models_count': len(ACTIVE_MODELS),
+            'analysis_method': '100% IA avec fallback multi-modeles gratuits',
+            'scoring_max': 14,
+            'postes_actifs': POSTES_ACTIFS,
+            'postes_clotures': POSTES_CLOTURES,
+            'version': 'v13.5-free-models'
+        }
+    }), 200
+
+# =====================================================================
+# ✅ POINT D'ENTRÉE
+# =====================================================================
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
+    port = int(os.getenv('PORT', 5000))
+    logger.info(f"🚀 Démarrage sur le port {port}")
     app.run(host='0.0.0.0', port=port, debug=False)
