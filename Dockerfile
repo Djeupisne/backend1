@@ -1,7 +1,7 @@
 # Utiliser une image Python légère et stable
 FROM python:3.11-slim
 
-# 1. Installer les dépendances système pour l'OCR et les PDF
+# 1. Installer les dépendances système pour l'OCR (lecture des PDF scannés) et les PDF
 RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     tesseract-ocr-fra \
@@ -19,11 +19,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # 4. Copier le reste du code de l'application
 COPY . .
 
-# 5. Configuration du port et commande de démarrage
+# 5. Configuration du port (Render utilise le port 10000 par défaut)
 ENV PORT 10000
 EXPOSE 10000
 
-# ⚠️ IMPORTANT : Remplacez 'app' par le nom de votre fichier principal (sans le .py)
-# Exemple : si votre fichier s'appelle server.py, écrivez 'server:app'
-# Exemple : si votre fichier s'appelle main.py, écrivez 'main:app'
-CMD gunicorn --bind 0.0.0.0:$PORT app:app
+# 6. Lancer l'application avec Gunicorn
+# "server" correspond au nom de votre fichier server.py
+# "app" correspond à la variable Flask dans votre code (app = Flask(__name__))
+CMD gunicorn --bind 0.0.0.0:$PORT server:app
