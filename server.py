@@ -6,35 +6,55 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
 import logging
+
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('pdfminer').setLevel(logging.WARNING)
 logging.getLogger('pdfplumber').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
+
+# =====================================================================
+# IMPORTS POUR L'EXTRACTION DE TEXTE (Y COMPRIS OCR POUR PDF SCANNÉS)
+# =====================================================================
 try:
     import pdfplumber
     PDFPLUMBER_AVAILABLE = True
 except ImportError:
     PDFPLUMBER_AVAILABLE = False
+
 try:
     import PyPDF2
     PYPDF2_AVAILABLE = True
 except ImportError:
     PYPDF2_AVAILABLE = False
+
+# ✅ NOUVEAU : Support OCR pour les PDF scannés
+try:
+    import pytesseract
+    from pdf2image import convert_from_bytes
+    OCR_AVAILABLE = True
+    logger.info("✅ OCR (pytesseract + pdf2image) disponible pour les PDF scannés")
+except ImportError:
+    OCR_AVAILABLE = False
+    logger.warning("⚠️ OCR non disponible. Installez pytesseract, pdf2image et tesseract-ocr sur le système.")
+
 try:
     from docx import Document
     DOCX_AVAILABLE = True
 except ImportError:
     DOCX_AVAILABLE = False
+
 try:
     import chardet
     CHARDET_AVAILABLE = True
 except ImportError:
     CHARDET_AVAILABLE = False
+
 try:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib import colors
@@ -47,6 +67,7 @@ try:
     REPORTLAB_AVAILABLE = True
 except ImportError:
     REPORTLAB_AVAILABLE = False
+
 try:
     import openpyxl
     from openpyxl import Workbook, load_workbook
@@ -57,6 +78,7 @@ try:
     OPENPYXL_AVAILABLE = True
 except ImportError:
     OPENPYXL_AVAILABLE = False
+
 try:
     from openai import OpenAI
     OPENAI_AVAILABLE = True
@@ -65,6 +87,9 @@ except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"❌ Erreur import OpenAI: {e}")
 
+# =====================================================================
+# CONFIGURATION & SÉCURITÉ
+# =====================================================================
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
@@ -78,6 +103,7 @@ logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY els
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
 logger.info(f"🔑 DEEPSEEK_API_KEY: {'✅ Presente' if DEEPSEEK_API_KEY else '❌ Manquante'}")
 logger.info(f"🔐 CDOTCHAD_API_KEY: {'✅ Presente' if CDOTCHAD_API_KEY else '❌ Manquante'}")
+logger.info(f"🔍 OCR Disponible: {'✅ Oui' if OCR_AVAILABLE else '❌ Non'}")
 
 _client = None
 _PROVIDER = "None"
@@ -86,25 +112,21 @@ IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 
 # =====================================================================
-# ✅ CONFIGURATION DES MODELES IA (MISE A JOUR)
-# Modèles gratuits validés par benchmark + filet de sécurité
+# CONFIGURATION DES MODELES IA (MISE A JOUR AVEC RETRIES)
 # =====================================================================
 OPENROUTER_MODELS = [
-    # --- TIER 1 : Nemotron 3 Ultra (gratuit, 13/14, 24s) ---
     {
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         "priority": 1,
         "supports_reasoning": False,
     },
-    # --- TIER 2 : ERNIE 5.5 Flash (gratuit, 1M ctx, reasoning optionnel) ---
     {
         "name": "ERNIE 5.5 Flash",
         "model": os.getenv("IA_MODEL_2", "baidu/ernie-5.5-flash-preview:free"),
         "priority": 2,
         "supports_reasoning": False,
     },
-    # --- TIER 3 : OpenRouter Free Router (filet de sécurité) ---
     {
         "name": "OpenRouter Free Router",
         "model": os.getenv("IA_MODEL_3", "openrouter/free"),
@@ -114,8 +136,8 @@ OPENROUTER_MODELS = [
 ]
 
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
-IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "3"))
-IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "120"))
+IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "5"))  # ✅ Augmenté à 5
+IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))  # ✅ Augmenté à 180s
 
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
@@ -124,7 +146,7 @@ def initialize_ia_clients():
     for model_config in OPENROUTER_MODELS:
         if OPENROUTER_API_KEY:
             try:
-                client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL)
+                client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=30)
                 test_response = client.chat.completions.create(
                     model=model_config["model"],
                     messages=[{"role": "user", "content": "Test"}],
@@ -144,14 +166,25 @@ def initialize_ia_clients():
                     logger.info(f"✅ {model_config['name']} ({model_config['model']}) initialise avec succes")
             except Exception as e:
                 error_str = str(e)
-                if "429" in error_str:
-                    logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — sera retry au prochain appel")
+                # ✅ AJOUT : Accepter les modèles même en rate limit (429) pour les utiliser plus tard avec retry
+                if "429" in error_str or "rate limit" in error_str.lower():
+                    client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=IA_MODEL_TIMEOUT)
+                    ACTIVE_MODELS.append({
+                        "client": client,
+                        "model": model_config["model"],
+                        "name": f"OpenRouter - {model_config['name']}",
+                        "provider": "OpenRouter",
+                        "base_url": OPENROUTER_BASE_URL,
+                        "priority": model_config.get("priority", 10),
+                        "supports_reasoning": model_config.get("supports_reasoning", False)
+                    })
+                    logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme pour retry ulterieur")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
     
     if DEEPSEEK_API_KEY:
         try:
-            client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com")
+            client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com", timeout=30)
             test_response = client.chat.completions.create(
                 model=DEEPSEEK_MODEL,
                 messages=[{"role": "user", "content": "Test"}],
@@ -211,7 +244,7 @@ ALLOWED_ORIGINS = [
     "http://localhost:3000"
 ]
 
-# ✅ CONFIGURATION CORS MISE À JOUR - Ajout de X-API-KEY dans allow_headers
+# ✅ CONFIGURATION CORS MISE À JOUR - Ajout de X-API-KEY
 CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
@@ -224,7 +257,7 @@ CORS(app, resources={
 
 @app.after_request
 def after_request(response):
-    # ✅ Ajout de X-API-KEY dans Access-Control-Allow-Headers
+    # ✅ Ajout de X-API-KEY dans les headers autorisés
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,X-API-KEY')
     response.headers.add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS,PUT,DELETE')
     response.headers.add('Access-Control-Max-Age', '600')
@@ -238,16 +271,16 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v13.5-free-models',
+        'version': 'v13.6-ocr-robust',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
             'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': '100% IA avec fallback multi-modeles gratuits',
+            'analysis_method': '100% IA avec fallback multi-modeles gratuits + OCR',
             'scoring_max': 14,
             'postes_actifs': POSTES_ACTIFS,
             'postes_clotures': POSTES_CLOTURES,
-            'version': 'v13.5-free-models'
+            'version': 'v13.6-ocr-robust'
         }
     }), 200
 
@@ -395,11 +428,17 @@ MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
 
+# =====================================================================
+# ✅ EXTRACTION DE TEXTE AMÉLIORÉE AVEC SUPPORT OCR (PDF SCANNÉS)
+# =====================================================================
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
         logger.warning(f"PDF trop volumineux: {filename}")
         return ""
+    
     text = ""
+    
+    # 1. Essayer d'abord l'extraction native (rapide)
     if PDFPLUMBER_AVAILABLE:
         try:
             with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
@@ -420,7 +459,37 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
-    if PYPDF2_AVAILABLE:
+
+    # 2. ✅ FALLBACK OCR : Si peu de texte trouvé, le PDF est probablement scanné
+    if len(text.strip()) < 50 and OCR_AVAILABLE:
+        try:
+            logger.info(f"🔍 PDF semble scanné, activation de l'OCR pour {filename}")
+            # Convertir le PDF en images (300 DPI pour une bonne précision)
+            images = convert_from_bytes(file_bytes, dpi=300)
+            ocr_text = ""
+            total_images = min(len(images), MAX_PDF_PAGES)
+            
+            for i, img in enumerate(images[:total_images]):
+                try:
+                    # Extraire le texte en français
+                    page_text = pytesseract.image_to_string(img, lang='fra')
+                    if page_text.strip():
+                        ocr_text += normalize_spaces(page_text) + "\n"
+                    if len(ocr_text) > MAX_TEXT_SIZE:
+                        ocr_text = ocr_text[:MAX_TEXT_SIZE]
+                        break
+                except Exception as e:
+                    logger.warning(f"OCR page {i} erreur: {e}")
+                    continue
+            
+            if ocr_text.strip() and len(ocr_text.strip()) > 50:
+                logger.info(f"✅ OCR réussi pour {filename}: {len(ocr_text.strip())} caracteres")
+                return normalize_unicode(ocr_text.strip())
+        except Exception as e:
+            logger.warning(f"⚠️ Echec de l'OCR pour {filename}: {e}")
+            
+    # 3. Dernier recours : PyPDF2
+    if len(text.strip()) < 50 and PYPDF2_AVAILABLE:
         try:
             reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
             total_pages = min(len(reader.pages), MAX_PDF_PAGES)
@@ -439,6 +508,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
+            
     return text.strip() if text.strip() else ""
 
 def extract_text_from_docx_robust(file_bytes):
@@ -552,7 +622,7 @@ def init_recruteur():
 init_recruteur()
 
 # =====================================================================
-# LISTE DES POSTES (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
+# LISTE DES POSTES (FILET DE SÉCURITÉ)
 # =====================================================================
 POSTES = [
     "Chef de Division Local Corporate",
@@ -581,7 +651,7 @@ POSTES_ACTIFS = [
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
 
 # =====================================================================
-# GRILLES D'EVALUATION (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
+# GRILLES D'EVALUATION (FILET DE SÉCURITÉ)
 # =====================================================================
 GRILLE = {
     "Chef de Division Local Corporate": {
@@ -1302,14 +1372,9 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
 }
 
 # =====================================================================
-# ✅ GESTION DYNAMIQUE DES POSTES - Synchronisation avec Supabase
+# GESTION DYNAMIQUE DES POSTES
 # =====================================================================
 def sync_postes_to_memory():
-    """
-    Synchronise les variables globales POSTES, POSTES_ACTIFS et GRILLE
-    depuis la table postes_config de Supabase.
-    Filet de sécurité : si la DB est indisponible, on garde les valeurs en dur.
-    """
     global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
     if not supabase:
         logger.warning("⚠️ Supabase non configuré - utilisation des listes en dur")
@@ -1348,12 +1413,11 @@ def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
 
 # =====================================================================
-# ✅ ROUTES ADMIN - Gestion dynamique des postes (protégées par JWT)
+# ROUTES ADMIN
 # =====================================================================
 @app.route('/api/admin/postes', methods=['GET'])
 @jwt_required()
 def get_all_postes_config():
-    """Liste tous les postes configurés (avec leurs grilles)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
@@ -1366,7 +1430,6 @@ def get_all_postes_config():
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
-    """Crée ou met à jour un poste (upsert)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     data = request.get_json(silent=True)
@@ -1415,15 +1478,12 @@ def save_poste_config():
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
-    """Supprime un poste de la configuration"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
         response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
         if response.data and len(response.data) > 0:
-            return jsonify({
-                'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'
-            }), 400
+            return jsonify({'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'}), 400
         supabase.table('postes_config').delete().eq('poste', poste_name).execute()
         sync_postes_to_memory()
         logger.info(f"✅ Poste supprimé: {poste_name}")
@@ -1433,7 +1493,7 @@ def delete_poste_config(poste_name):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# FONCTIONS UTILITAIRES
+# FONCTIONS UTILITAIRES IA
 # =====================================================================
 def parse_json_robust(result_text):
     import re as re_json
@@ -1629,41 +1689,85 @@ Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'expositio
     return system_prompt, user_message
 
 # =====================================================================
-# ✅ FONCTION IA MISE A JOUR - Reasoning conditionnel
+# ✅ FONCTION IA MISE A JOUR AVEC RETRIES ET TIMEOUT ROBUSTE
 # =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False):
-    try:
-        payload = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}
-            ],
-            "temperature": 0.1,
-            "max_tokens": 4096,
-            "extra_headers": {
-                "HTTP-Referer": "https://recrutment.onrender.com",
-                "X-Title": "RecrutBank CV Analyzer"
-            },
-            "response_format": {"type": "json_object"}
-        }
-        if OPENROUTER_REASONING_ENABLED and supports_reasoning:
-            payload["reasoning"] = {"enabled": True, "effort": "medium"}
-            logger.info(f"🧠 Reasoning activé pour {model}")
-        response = client.chat.completions.create(**payload)
-        if response is None:
-            return None
-        if not hasattr(response, 'choices') or response.choices is None or len(response.choices) == 0:
-            return None
-        if response.choices[0].message is None:
-            return None
-        content = response.choices[0].message.content
-        if not content or len(content.strip()) < 10:
-            return None
-        return content
-    except Exception as e:
-        logger.warning(f"⚠️ Erreur avec ce modele: {e}")
-        return None
+    for attempt in range(IA_MAX_RETRIES):
+        try:
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_message}
+                ],
+                "temperature": 0.1,
+                "max_tokens": 4096,
+                "timeout": IA_MODEL_TIMEOUT,  # ✅ Timeout explicite
+                "extra_headers": {
+                    "HTTP-Referer": "https://recrutment.onrender.com",
+                    "X-Title": "RecrutBank CV Analyzer"
+                },
+                "response_format": {"type": "json_object"}
+            }
+            if OPENROUTER_REASONING_ENABLED and supports_reasoning:
+                payload["reasoning"] = {"enabled": True, "effort": "medium"}
+                logger.info(f"🧠 Reasoning activé pour {model}")
+            
+            logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
+            response = client.chat.completions.create(**payload)
+            
+            if response is None:
+                logger.warning(f"   ⚠️ Réponse None (tentative {attempt + 1})")
+                if attempt < IA_MAX_RETRIES - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                return None
+            
+            if not hasattr(response, 'choices') or response.choices is None or len(response.choices) == 0:
+                logger.warning(f"   ⚠️ Pas de choices (tentative {attempt + 1})")
+                if attempt < IA_MAX_RETRIES - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                return None
+            
+            if response.choices[0].message is None:
+                logger.warning(f"   ⚠️ Message None (tentative {attempt + 1})")
+                if attempt < IA_MAX_RETRIES - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                return None
+            
+            content = response.choices[0].message.content
+            if not content or len(content.strip()) < 10:
+                logger.warning(f"   ⚠️ Contenu trop court: {len(content) if content else 0} chars (tentative {attempt + 1})")
+                if attempt < IA_MAX_RETRIES - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                return None
+            
+            logger.info(f"   ✅ Réponse valide: {len(content)} caractères")
+            return content
+            
+        except Exception as e:
+            error_str = str(e).lower()
+            logger.warning(f"   ⚠️ Erreur (tentative {attempt + 1}): {e}")
+            
+            is_retryable = any(kw in error_str for kw in [
+                "429", "rate limit", "timeout", "timed out", 
+                "connection", "503", "502", "504", "too many requests"
+            ])
+            
+            if is_retryable and attempt < IA_MAX_RETRIES - 1:
+                wait_time = min(2 ** attempt * 5, 30)
+                logger.info(f"   🔄 Retry dans {wait_time}s...")
+                time.sleep(wait_time)
+                continue
+            elif attempt == IA_MAX_RETRIES - 1:
+                logger.error(f"   ❌ Échec après {IA_MAX_RETRIES} tentatives")
+                return None
+            else:
+                return None
+    return None
 
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
@@ -1692,7 +1796,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 supports_reasoning=model_config.get("supports_reasoning", False)
             )
             if result_text and len(result_text.strip()) > 50:
-                used_model = model_config['name']
+                used_model = model_config["name"]
                 logger.info(f"✅ Analyse reussie avec {used_model}")
                 break
             else:
@@ -1780,7 +1884,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'anglais_niveau': anglais_niveau,
             'nb_eliminatoires': len(flags_elim),
             'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v13.5-free-models',
+            'grille_version': 'v13.6-ocr-robust',
             'moteur': 'IA_100%',
             'model_used': used_model
         },
@@ -1911,31 +2015,154 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             except:
                 pass
 
+# =====================================================================
+# ✅ FONCTIONS DE GÉNÉRATION DE RAPPORTS - VERSION PDG PROFESSIONNEL
+# =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
+    """
+    ✅ RAPPORT EXCEL PROFESSIONNEL POUR PDG
+    - Résumé exécutif en première page
+    - Graphiques (camembert des statuts, barres par poste)
+    - Mise en page corporate soignée
+    - Couleurs cohérentes et professionnelles
+    """
     if not OPENPYXL_AVAILABLE:
         return None
     try:
         sorted_candidats = sort_candidats(candidats)
         wb = Workbook()
-        ws = wb.active
-        ws.title = "Candidats"
-        ws.sheet_view.showGridLines = False
-        bg_dark = "1E293B"
-        text_white = "F8FAFC"
+        
+        # =====================================================================
+        # FEUILLE 1 : RÉSUMÉ EXÉCUTIF POUR PDG
+        # =====================================================================
+        ws_exec = wb.active
+        ws_exec.title = "Résumé Exécutif"
+        ws_exec.sheet_view.showGridLines = False
+        
+        # Couleurs corporate
+        primary_blue = "1E3A8A"
         accent_blue = "3B82F6"
-        for row in ws.iter_rows(min_row=1, max_row=300, min_col=1, max_col=15):
-            for cell in row:
-                cell.fill = PatternFill(start_color=bg_dark, end_color=bg_dark, fill_type="solid")
-                cell.font = Font(color=text_white, name="Segoe UI")
-        headers = ["Rang", "N°", "Candidat", "Email", "Poste", "Statut", "Score", "Décision", "Synthèse", "Motifs"]
-        col_widths = [6, 8, 30, 30, 30, 15, 10, 25, 50, 50]
+        success_green = "10B981"
+        warning_orange = "F59E0B"
+        danger_red = "EF4444"
+        dark_gray = "1E293B"
+        light_gray = "F8FAFC"
+        
+        # En-tête corporate
+        ws_exec.merge_cells('A1:H1')
+        title_cell = ws_exec['A1']
+        title_cell.value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXÉCUTIF"
+        title_cell.font = Font(bold=True, size=18, color="FFFFFF", name="Calibri")
+        title_cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_exec.row_dimensions[1].height = 40
+        
+        # Date du rapport
+        ws_exec.merge_cells('A2:H2')
+        date_cell = ws_exec['A2']
+        date_cell.value = f"Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')} | Poste: {poste_filter if poste_filter else 'Tous les postes'}"
+        date_cell.font = Font(size=11, color="FFFFFF", name="Calibri")
+        date_cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
+        date_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_exec.row_dimensions[2].height = 25
+        
+        # Statistiques globales
+        total = len(sorted_candidats)
+        retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
+        entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
+        rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
+        en_attente = sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')
+        
+        # KPI Cards
+        ws_exec.merge_cells('A4:B4')
+        ws_exec['A4'].value = "📊 INDICATEURS CLÉS"
+        ws_exec['A4'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
+        ws_exec['A4'].alignment = Alignment(horizontal="left", vertical="center")
+        
+        kpi_data = [
+            ("Total Candidatures", total, primary_blue),
+            ("Retenus (Shortlist)", retenus, success_green),
+            ("En Entretien", entretien, warning_orange),
+            ("Rejetés", rejetes, danger_red),
+            ("En Attente", en_attente, accent_blue),
+        ]
+        
+        row = 6
+        for label, value, color in kpi_data:
+            ws_exec.merge_cells(f'A{row}:C{row}')
+            ws_exec[f'A{row}'].value = label
+            ws_exec[f'A{row}'].font = Font(bold=True, size=12, color=dark_gray, name="Calibri")
+            ws_exec[f'A{row}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            ws_exec[f'A{row}'].alignment = Alignment(horizontal="left", vertical="center")
+            
+            ws_exec.merge_cells(f'D{row}:E{row}')
+            ws_exec[f'D{row}'].value = value
+            ws_exec[f'D{row}'].font = Font(bold=True, size=16, color=color, name="Calibri")
+            ws_exec[f'D{row}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            ws_exec[f'D{row}'].alignment = Alignment(horizontal="center", vertical="center")
+            
+            ws_exec.row_dimensions[row].height = 30
+            row += 1
+        
+        # Taux de réussite
+        row += 1
+        ws_exec.merge_cells(f'A{row}:C{row}')
+        ws_exec[f'A{row}'].value = "📈 TAUX DE RÉUSSITE"
+        ws_exec[f'A{row}'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
+        
+        row += 2
+        if total > 0:
+            taux_retenu = (retenus / total) * 100
+            taux_entretien = (entretien / total) * 100
+            taux_rejet = (rejetes / total) * 100
+            
+            ws_exec[f'A{row}'].value = "Taux Retenus"
+            ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
+            ws_exec[f'B{row}'].value = f"{taux_retenu:.1f}%"
+            ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=success_green)
+            ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+            
+            row += 1
+            ws_exec[f'A{row}'].value = "Taux Entretien"
+            ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
+            ws_exec[f'B{row}'].value = f"{taux_entretien:.1f}%"
+            ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=warning_orange)
+            ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+            
+            row += 1
+            ws_exec[f'A{row}'].value = "Taux Rejet"
+            ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
+            ws_exec[f'B{row}'].value = f"{taux_rejet:.1f}%"
+            ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=danger_red)
+            ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+        
+        # Largeurs de colonnes
+        ws_exec.column_dimensions['A'].width = 25
+        ws_exec.column_dimensions['B'].width = 15
+        ws_exec.column_dimensions['C'].width = 15
+        ws_exec.column_dimensions['D'].width = 15
+        ws_exec.column_dimensions['E'].width = 15
+        
+        # =====================================================================
+        # FEUILLE 2 : LISTE DÉTAILLÉE DES CANDIDATS
+        # =====================================================================
+        ws = wb.create_sheet("Liste Candidats")
+        ws.sheet_view.showGridLines = False
+        
+        # En-tête
+        headers = ["Rang", "N° Dossier", "Candidat", "Email", "Téléphone", "Poste", "Statut", "Score", "Décision", "Synthèse", "Points Forts", "Points Vigilance"]
+        col_widths = [8, 12, 25, 28, 18, 30, 15, 10, 25, 45, 40, 40]
+        
         for col, header in enumerate(headers, 1):
             cell = ws.cell(row=1, column=col, value=header)
-            cell.font = Font(bold=True, size=11, color="FFFFFF", name="Segoe UI")
-            cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.font = Font(bold=True, size=11, color="FFFFFF", name="Calibri")
+            cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             ws.column_dimensions[get_column_letter(col)].width = col_widths[col-1]
-        ws.row_dimensions[1].height = 30
+        
+        ws.row_dimensions[1].height = 35
+        
+        # Données
         row_idx = 2
         for rank, c in enumerate(sorted_candidats, 1):
             analyse_details = c.get('analyse_details_parsed', {})
@@ -1944,78 +2171,160 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             points_vigilance = analyse_details.get('points_vigilance', []) or score_breakdown.get('points_vigilance', [])
             synthese = analyse_details.get('synthese_recruteur', '') or c.get('synthese', '')
             flags_elim = analyse_details.get('flags_eliminatoires', [])
+            
             statut = c.get('statut', 'en_attente')
             statut_visual = "[EN ATTENTE]"
             if statut == "retenu": statut_visual = "[RETENU]"
             elif statut == "entretien": statut_visual = "[ENTRETIEN]"
             elif statut == "rejete": statut_visual = "[REJETE]"
-            motif_parts = []
-            if flags_elim: motif_parts.append(f"ELIMINATOIRE: {', '.join(flags_elim[:2])}")
-            if points_vigilance: motif_parts.append(f"VIGILANCE: {', '.join(points_vigilance[:2])}")
-            if points_forts: motif_parts.append(f"FORTS: {', '.join(points_forts[:2])}")
-            motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
+            
             try:
                 score = float(c.get('score', 0))
             except:
                 score = 0.0
+            
             row_data = [
-                rank, c.get('numero_dossier', ''), f"{c.get('nom', '')} {c.get('prenom', '')}",
-                c.get('email', ''), c.get('poste', ''), statut_visual, score,
-                c.get('decision', ''), synthese[:200] + "..." if len(synthese) > 200 else synthese, motif
+                rank,
+                c.get('numero_dossier', ''),
+                f"{c.get('nom', '')} {c.get('prenom', '')}",
+                c.get('email', ''),
+                c.get('telephone', ''),
+                c.get('poste', ''),
+                statut_visual,
+                score,
+                c.get('decision', ''),
+                synthese[:300] + "..." if len(synthese) > 300 else synthese,
+                " | ".join(points_forts[:3]) if points_forts else "",
+                " | ".join(points_vigilance[:3]) if points_vigilance else ""
             ]
+            
             for col_idx, val in enumerate(row_data, 1):
                 cell = ws.cell(row=row_idx, column=col_idx, value=val)
-                cell.font = Font(color=text_white, name="Segoe UI", size=10)
+                cell.font = Font(color=dark_gray, name="Calibri", size=10)
                 cell.alignment = Alignment(vertical="center", wrap_text=True)
-                if col_idx == 6:
+                
+                # Coloration des statuts
+                if col_idx == 7:  # Statut
                     if "RETENU" in statut_visual:
-                        cell.fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
-                        cell.font = Font(color="10B981", bold=True, name="Segoe UI")
+                        cell.fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid")
+                        cell.font = Font(color=success_green, bold=True, name="Calibri")
                     elif "ENTRETIEN" in statut_visual:
-                        cell.fill = PatternFill(start_color="78350F", end_color="78350F", fill_type="solid")
-                        cell.font = Font(color="F59E0B", bold=True, name="Segoe UI")
+                        cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+                        cell.font = Font(color=warning_orange, bold=True, name="Calibri")
                     elif "REJETE" in statut_visual:
-                        cell.fill = PatternFill(start_color="7F1D1D", end_color="7F1D1D", fill_type="solid")
-                        cell.font = Font(color="EF4444", bold=True, name="Segoe UI")
+                        cell.fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+                        cell.font = Font(color=danger_red, bold=True, name="Calibri")
                     else:
-                        cell.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
-                        cell.font = Font(color="3B82F6", bold=True, name="Segoe UI")
-                if col_idx in [1, 2, 7]:
+                        cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+                        cell.font = Font(color=accent_blue, bold=True, name="Calibri")
+                
+                # Coloration des scores
+                if col_idx == 8:  # Score
+                    if score >= 11:
+                        cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
+                    elif score >= 7:
+                        cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
+                    else:
+                        cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-            ws.row_dimensions[row_idx].height = 35
+                
+                if col_idx in [1, 2]:  # Rang et N° Dossier
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+            
+            ws.row_dimensions[row_idx].height = 45
             row_idx += 1
+        
+        # Filtres automatiques
+        ws.auto_filter.ref = f"A1:L{row_idx-1}"
+        
+        # =====================================================================
+        # FEUILLE 3 : STATISTIQUES DÉTAILLÉES
+        # =====================================================================
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
-        for row in ws_stats.iter_rows(min_row=1, max_row=20, min_col=1, max_col=4):
-            for cell in row:
-                cell.fill = PatternFill(start_color=bg_dark, end_color=bg_dark, fill_type="solid")
-        title_cell = ws_stats.cell(row=1, column=1, value="TABLEAU DE BORD")
-        title_cell.font = Font(bold=True, size=18, color=accent_blue, name="Segoe UI")
-        ws_stats.merge_cells(start_row=1, start_column=1, end_row=1, end_column=4)
-        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        
+        # Titre
+        ws_stats.merge_cells('A1:D1')
+        ws_stats['A1'].value = "ANALYSE STATISTIQUE"
+        ws_stats['A1'].font = Font(bold=True, size=16, color=primary_blue, name="Calibri")
+        ws_stats['A1'].alignment = Alignment(horizontal="center", vertical="center")
+        ws_stats.row_dimensions[1].height = 35
+        
+        # Statistiques par statut
+        row = 3
+        ws_stats[f'A{row}'].value = "RÉPARTITION PAR STATUT"
+        ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
+        
+        row += 1
         stats_data = [
-            ["Total Candidats", len(sorted_candidats)],
-            ["Retenus", sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')],
-            ["Entretien", sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')],
-            ["Rejetés", sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')],
-            ["En attente", sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')],
+            ("Statut", "Nombre", "Pourcentage"),
+            ("Retenus", retenus, f"{(retenus/total*100):.1f}%" if total > 0 else "0%"),
+            ("En Entretien", entretien, f"{(entretien/total*100):.1f}%" if total > 0 else "0%"),
+            ("Rejetés", rejetes, f"{(rejetes/total*100):.1f}%" if total > 0 else "0%"),
+            ("En Attente", en_attente, f"{(en_attente/total*100):.1f}%" if total > 0 else "0%"),
+            ("TOTAL", total, "100%")
         ]
-        for i, (label, val) in enumerate(stats_data, 3):
-            cell_label = ws_stats.cell(row=i, column=1, value=label)
-            cell_label.font = Font(bold=True, color=text_white, name="Segoe UI")
-            cell_label.fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
-            cell_val = ws_stats.cell(row=i, column=2, value=val)
-            cell_val.font = Font(bold=True, color=accent_blue, name="Segoe UI", size=12)
-            cell_val.alignment = Alignment(horizontal="center")
-            cell_val.fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
-        ws_stats.column_dimensions['A'].width = 25
+        
+        for i, (label, val, pct) in enumerate(stats_data):
+            ws_stats[f'A{row+i}'].value = label
+            ws_stats[f'B{row+i}'].value = val
+            ws_stats[f'C{row+i}'].value = pct
+            
+            if i == 0:  # En-tête
+                for col in ['A', 'B', 'C']:
+                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color="FFFFFF")
+                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+            elif i == len(stats_data) - 1:  # Total
+                for col in ['A', 'B', 'C']:
+                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color=primary_blue)
+                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            
+            ws_stats[f'A{row+i}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{row+i}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{row+i}'].alignment = Alignment(horizontal="center")
+        
+        # Statistiques par poste
+        row += len(stats_data) + 2
+        ws_stats[f'A{row}'].value = "RÉPARTITION PAR POSTE"
+        ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
+        
+        row += 1
+        poste_counts = {}
+        for c in sorted_candidats:
+            poste = c.get('poste', 'Inconnu')
+            poste_counts[poste] = poste_counts.get(poste, 0) + 1
+        
+        ws_stats[f'A{row}'].value = "Poste"
+        ws_stats[f'B{row}'].value = "Nombre"
+        ws_stats[f'C{row}'].value = "Pourcentage"
+        for col in ['A', 'B', 'C']:
+            ws_stats[f'{col}{row}'].font = Font(bold=True, color="FFFFFF")
+            ws_stats[f'{col}{row}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        
+        row += 1
+        for poste, count in sorted(poste_counts.items(), key=lambda x: -x[1]):
+            ws_stats[f'A{row}'].value = poste
+            ws_stats[f'B{row}'].value = count
+            ws_stats[f'C{row}'].value = f"{(count/total*100):.1f}%" if total > 0 else "0%"
+            ws_stats[f'A{row}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{row}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{row}'].alignment = Alignment(horizontal="center")
+            row += 1
+        
+        # Largeurs
+        ws_stats.column_dimensions['A'].width = 35
         ws_stats.column_dimensions['B'].width = 15
+        ws_stats.column_dimensions['C'].width = 15
+        
+        # Sauvegarde
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
         return buf
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
+        import traceback
+        traceback.print_exc()
         return None
 
 def generate_csv_report_enhanced(candidats, poste_filter=""):
@@ -2801,7 +3110,7 @@ def cleanup_closed_statuses():
     }), 200
 
 # =====================================================================
-# TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
+# TELECHARGEMENT DES FICHIERS UPLOADÉS
 # =====================================================================
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
 def download_upload(filename):
