@@ -239,7 +239,7 @@ app = Flask(__name__)
 
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
-    "https://backend1-fiq5.onrender.com",
+    "https://backend1-1-lwnw.onrender.com",
     "http://localhost:5000",
     "http://localhost:3000"
 ]
