@@ -6,18 +6,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
 import logging
-
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('pdfminer').setLevel(logging.WARNING)
 logging.getLogger('pdfplumber').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
-
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
-
 try:
     import pdfplumber
     PDFPLUMBER_AVAILABLE = True
@@ -74,15 +71,13 @@ OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 
-# =====================================================================
-# ✅ SÉCURITÉ : CLÉ API POUR L'INTÉGRATION AVEC CDOTCHAD
-# =====================================================================
+# 🔐 CLÉ API POUR SÉCURISER L'ENDPOINT /api/candidats/postuler
 CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
 
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
 logger.info(f"🔑 DEEPSEEK_API_KEY: {'✅ Presente' if DEEPSEEK_API_KEY else '❌ Manquante'}")
-logger.info(f"🔑 CDOTCHAD_API_KEY: {'✅ Configuree' if CDOTCHAD_API_KEY else '❌ Manquante'}")
+logger.info(f"🔐 CDOTCHAD_API_KEY: {'✅ Presente' if CDOTCHAD_API_KEY else '❌ Manquante'}")
 
 _client = None
 _PROVIDER = "None"
@@ -91,21 +86,25 @@ IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 
 # =====================================================================
-# ✅ CONFIGURATION DES MODELES IA
+# ✅ CONFIGURATION DES MODELES IA (MISE A JOUR)
+# Modèles gratuits validés par benchmark + filet de sécurité
 # =====================================================================
 OPENROUTER_MODELS = [
+    # --- TIER 1 : Nemotron 3 Ultra (gratuit, 13/14, 24s) ---
     {
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         "priority": 1,
         "supports_reasoning": False,
     },
+    # --- TIER 2 : ERNIE 5.5 Flash (gratuit, 1M ctx, reasoning optionnel) ---
     {
         "name": "ERNIE 5.5 Flash",
         "model": os.getenv("IA_MODEL_2", "baidu/ernie-5.5-flash-preview:free"),
         "priority": 2,
         "supports_reasoning": False,
     },
+    # --- TIER 3 : OpenRouter Free Router (filet de sécurité) ---
     {
         "name": "OpenRouter Free Router",
         "model": os.getenv("IA_MODEL_3", "openrouter/free"),
@@ -113,6 +112,7 @@ OPENROUTER_MODELS = [
         "supports_reasoning": False,
     },
 ]
+
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "3"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "120"))
@@ -120,6 +120,7 @@ IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "120"))
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
+    
     for model_config in OPENROUTER_MODELS:
         if OPENROUTER_API_KEY:
             try:
@@ -147,6 +148,7 @@ def initialize_ia_clients():
                     logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — sera retry au prochain appel")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
+    
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com")
@@ -169,7 +171,9 @@ def initialize_ia_clients():
                 logger.info(f"✅ DeepSeek initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
+    
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
+    
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
         _MODEL = ACTIVE_MODELS[0]["model"]
@@ -186,19 +190,19 @@ def initialize_ia_clients():
 initialize_ia_clients()
 
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "5")))
+
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "15"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
+
 _ZIP_JOBS = {}
 _ZIP_JOBS_LOCK = threading.Lock()
 _ZIP_JOBS_MAX_AGE_SECONDS = 3600
 _ZIP_MAX_WORKERS = int(os.getenv("ZIP_MAX_WORKERS", "25"))
 
 app = Flask(__name__)
-# ✅ AFFICHAGE JSON PROPRE DANS LE NAVIGATEUR
-app.config['JSONIFY_PRETTYPRINT_REGULAR'] = True
 
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
@@ -206,6 +210,8 @@ ALLOWED_ORIGINS = [
     "http://localhost:5000",
     "http://localhost:3000"
 ]
+
+# ✅ CONFIGURATION CORS MISE À JOUR - Ajout de X-API-KEY dans allow_headers
 CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
@@ -218,12 +224,32 @@ CORS(app, resources={
 
 @app.after_request
 def after_request(response):
+    # ✅ Ajout de X-API-KEY dans Access-Control-Allow-Headers
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,X-API-KEY')
     response.headers.add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS,PUT,DELETE')
     response.headers.add('Access-Control-Max-Age', '600')
     if request.method == 'OPTIONS':
         response.status_code = 204
     return response
+
+@app.route('/', methods=['GET', 'HEAD'])
+def health_check():
+    active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
+    return jsonify({
+        'status': 'ok',
+        'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
+        'version': 'v13.5-free-models',
+        'features': {
+            'ia_available': IA_ANALYSE_ACTIVE,
+            'ia_models': active_models,
+            'active_models_count': len(ACTIVE_MODELS),
+            'analysis_method': '100% IA avec fallback multi-modeles gratuits',
+            'scoring_max': 14,
+            'postes_actifs': POSTES_ACTIFS,
+            'postes_clotures': POSTES_CLOTURES,
+            'version': 'v13.5-free-models'
+        }
+    }), 200
 
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
@@ -547,9 +573,11 @@ POSTES = [
     "Chef de Section Compensation",
     "Charge(e) d'Administration de Credit"
 ]
+
 POSTES_ACTIFS = [
     "Chef de Division MRC (Multinationale et Regionale Corporate)"
 ]
+
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
 
 # =====================================================================
@@ -724,6 +752,7 @@ GRILLE = {
         "description": "Data Analyst Finance - Analyse de donnees financieres et reporting"
     }
 }
+
 GRILLE["Responsable Administration de Credit"] = {
     "eliminatoire": [
         "Aucune experience en administration de credit ou dans un service credit",
@@ -763,6 +792,7 @@ GRILLE["Responsable Administration de Credit"] = {
     "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
+
 GRILLE["Analyste Credit CCB"] = {
     "eliminatoire": [
         "Aucune experience en analyse de credit ou dans une banque",
@@ -800,6 +830,7 @@ GRILLE["Analyste Credit CCB"] = {
     "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
+
 GRILLE["Archiviste (Administration Credit)"] = {
     "eliminatoire": [
         "Aucune experience en archivage ou gestion documentaire",
@@ -836,6 +867,7 @@ GRILLE["Archiviste (Administration Credit)"] = {
     "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
+
 GRILLE["Senior Finance Officer"] = {
     "eliminatoire": [
         "Aucune experience en finance d'entreprise ou reporting financier",
@@ -874,6 +906,7 @@ GRILLE["Senior Finance Officer"] = {
     "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
+
 GRILLE["Market Risk Officer"] = {
     "eliminatoire": [
         "Aucune experience en gestion des risques de marche",
@@ -911,6 +944,7 @@ GRILLE["Market Risk Officer"] = {
     "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
+
 GRILLE["IT Reseau & Infrastructure"] = {
     "eliminatoire": [
         "Aucune experience en administration reseau ou infrastructure IT",
@@ -949,6 +983,7 @@ GRILLE["IT Reseau & Infrastructure"] = {
     "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
+
 GRILLE["Auditeur interne"] = {
     "eliminatoire": [
         "Aucune experience en audit interne ou externe",
@@ -987,6 +1022,7 @@ GRILLE["Auditeur interne"] = {
     "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
+
 GRILLE["Chef service controle des engagements"] = {
     "eliminatoire": [
         "Aucune experience en controle des engagements ou risque de credit",
@@ -1025,6 +1061,7 @@ GRILLE["Chef service controle des engagements"] = {
     "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
+
 GRILLE["Chef service IT (maintenance/support)"] = {
     "eliminatoire": [
         "Aucune experience en maintenance IT ou support",
@@ -1063,6 +1100,7 @@ GRILLE["Chef service IT (maintenance/support)"] = {
     "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
+
 GRILLE["Chef service finance"] = {
     "eliminatoire": [
         "Aucune experience en finance ou comptabilite",
@@ -1103,6 +1141,7 @@ GRILLE["Chef service finance"] = {
     "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
+
 GRILLE["Chef service risques de marche"] = {
     "eliminatoire": [
         "Aucune experience en gestion des risques de marche",
@@ -1143,6 +1182,7 @@ GRILLE["Chef service risques de marche"] = {
     "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
+
 GRILLE["Chef service reporting reglementaire"] = {
     "eliminatoire": [
         "Aucune experience en reporting reglementaire bancaire",
@@ -1183,6 +1223,7 @@ GRILLE["Chef service reporting reglementaire"] = {
     "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
+
 GRILLE["Chef de Section Compensation"] = {
     "eliminatoire": [
         "Aucune experience en compensation ou operations bancaires",
@@ -1221,6 +1262,7 @@ GRILLE["Chef de Section Compensation"] = {
     "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
+
 GRILLE["Charge(e) d'Administration de Credit"] = {
     "eliminatoire": [
         "Aucune experience en administration de credit",
@@ -1263,6 +1305,11 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
 # ✅ GESTION DYNAMIQUE DES POSTES - Synchronisation avec Supabase
 # =====================================================================
 def sync_postes_to_memory():
+    """
+    Synchronise les variables globales POSTES, POSTES_ACTIFS et GRILLE
+    depuis la table postes_config de Supabase.
+    Filet de sécurité : si la DB est indisponible, on garde les valeurs en dur.
+    """
     global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
     if not supabase:
         logger.warning("⚠️ Supabase non configuré - utilisation des listes en dur")
@@ -1301,11 +1348,12 @@ def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
 
 # =====================================================================
-# ✅ ROUTES ADMIN
+# ✅ ROUTES ADMIN - Gestion dynamique des postes (protégées par JWT)
 # =====================================================================
 @app.route('/api/admin/postes', methods=['GET'])
 @jwt_required()
 def get_all_postes_config():
+    """Liste tous les postes configurés (avec leurs grilles)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
@@ -1318,6 +1366,7 @@ def get_all_postes_config():
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
+    """Crée ou met à jour un poste (upsert)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     data = request.get_json(silent=True)
@@ -1366,6 +1415,7 @@ def save_poste_config():
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
+    """Supprime un poste de la configuration"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
@@ -1391,8 +1441,10 @@ def parse_json_robust(result_text):
         return None
     try:
         analyse = json.loads(result_text.strip())
+        logger.info("✅ JSON parse avec succes")
         return analyse
     except json.JSONDecodeError as e:
+        logger.warning(f"⚠️ Erreur parsing JSON direct: {e}")
         cleaned_text = result_text
         cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
         cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
@@ -1403,8 +1455,10 @@ def parse_json_robust(result_text):
         cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
         try:
             analyse = json.loads(cleaned_text)
+            logger.info("✅ JSON parse apres nettoyage")
             return analyse
         except json.JSONDecodeError as e2:
+            logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
             json_patterns = [
                 r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?',
                 r'(\{[\s\S]*\})',
@@ -1417,9 +1471,11 @@ def parse_json_robust(result_text):
                         try:
                             parsed = json.loads(match.strip())
                             if isinstance(parsed, (dict, list)):
+                                logger.info("✅ JSON extrait avec regex")
                                 return parsed
                         except json.JSONDecodeError:
                             continue
+            logger.error("❌ Aucun JSON trouve dans la reponse")
             return None
 
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
@@ -1521,39 +1577,39 @@ REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
-"flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
-"points_forts": ["liste des points forts avec justifications"],
-"points_vigilance": ["liste des points de vigilance avec justifications"],
-"sous_scores": {{
-{scores_max_str}
-}},
-"synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
-"checklist": {{
-"elim_0": true/false,
-"elim_1": true/false,
-"elim_2": true/false,
-"elim_3": true/false,
-"elim_4": true/false,
-"elim_5": true/false,
-"elim_6": true/false,
-"verif_0": true/false,
-"verif_1": true/false,
-"verif_2": true/false,
-"verif_3": true/false,
-"verif_4": true/false,
-"verif_5": true/false,
-"verif_6": true/false
-}},
-"profils_detectes": {{
-"chef_agence": false,
-"gestionnaire_portefeuille": false,
-"local_corporate": false,
-"mrc_corporate": false,
-"cross_selling": false
-}},
-"banking_years": 0,
-"diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
-"anglais_niveau": "aucun/notions/professionnel/bilingue"
+    "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
+    "points_forts": ["liste des points forts avec justifications"],
+    "points_vigilance": ["liste des points de vigilance avec justifications"],
+    "sous_scores": {{
+        {scores_max_str}
+    }},
+    "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
+    "checklist": {{
+        "elim_0": true/false,
+        "elim_1": true/false,
+        "elim_2": true/false,
+        "elim_3": true/false,
+        "elim_4": true/false,
+        "elim_5": true/false,
+        "elim_6": true/false,
+        "verif_0": true/false,
+        "verif_1": true/false,
+        "verif_2": true/false,
+        "verif_3": true/false,
+        "verif_4": true/false,
+        "verif_5": true/false,
+        "verif_6": true/false
+    }},
+    "profils_detectes": {{
+        "chef_agence": false,
+        "gestionnaire_portefeuille": false,
+        "local_corporate": false,
+        "mrc_corporate": false,
+        "cross_selling": false
+    }},
+    "banking_years": 0,
+    "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
+    "anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
     user_message = f"""=== DOCUMENTS A ANALYSER ===
@@ -1572,6 +1628,9 @@ INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate."""
     return system_prompt, user_message
 
+# =====================================================================
+# ✅ FONCTION IA MISE A JOUR - Reasoning conditionnel
+# =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False):
     try:
         payload = {
@@ -1633,7 +1692,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 supports_reasoning=model_config.get("supports_reasoning", False)
             )
             if result_text and len(result_text.strip()) > 50:
-                used_model = model_config["name"]
+                used_model = model_config['name']
                 logger.info(f"✅ Analyse reussie avec {used_model}")
                 break
             else:
@@ -1764,7 +1823,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 cv_text = extract_text_robust_from_bytes(cv_bytes, cv_filename)
                 if len(cv_text) > MAX_TEXT_SIZE:
                     cv_text = cv_text[:MAX_TEXT_SIZE]
-            logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
+                logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
         if not cv_text or len(cv_text.strip()) < 30:
             logger.warning(f"CV manquant ou vide pour {token}")
             if supabase:
@@ -1782,7 +1841,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 lm_text = extract_text_robust_from_bytes(lm_bytes, lettre_filename)
                 if len(lm_text) > MAX_TEXT_SIZE:
                     lm_text = lm_text[:MAX_TEXT_SIZE]
-            logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
+                logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
         att_texts = []
         for fn in (attestation_filenames or []):
             if fn:
@@ -2124,7 +2183,7 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
                 for run in paragraph.runs:
                     run.bold = True
                     run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
-                paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             from docx.oxml import OxmlElement
             shading = OxmlElement('w:shd')
             shading.set(qn('w:fill'), '1E293B')
@@ -2199,28 +2258,28 @@ def login():
             logger.error(f"Erreur login: {e}")
     return jsonify({'error': 'Identifiants incorrects'}), 401
 
-# =====================================================================
-# ✅ ROUTE POSTULER SÉCURISÉE POUR CDOTCHAD
-# =====================================================================
+# ✅ ROUTE SÉCURISÉE AVEC X-API-KEY
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
-    # ✅ SÉCURITÉ : Vérification de la clé API
-    if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY:
-        logger.warning(f"⚠️ Tentative d'accès non autorisé à /postuler depuis {request.remote_addr}")
-        return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
-
     try:
+        # 🔐 Vérification de la clé API X-API-KEY
+        if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY:
+            return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
+        
         nom = (request.form.get('nom') or '').strip()
         prenom = (request.form.get('prenom') or '').strip()
         email = (request.form.get('email') or '').strip().lower()
         telephone = (request.form.get('telephone') or '').strip()
         poste = (request.form.get('poste') or '').strip()
+        
         if not nom or not prenom or not email or poste not in POSTES:
             return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
+        
         if supabase:
             existing = supabase.table('candidats').select('*').eq('email', email).eq('poste', poste).execute()
             if existing.data and len(existing.data) > 0:
                 return jsonify({'error': f'Vous avez deja soumis une candidature pour le poste "{poste}".'}), 409
+            
             all_candidats = supabase.table('candidats').select('numero_dossier').eq('poste', poste).execute()
             max_num = 0
             for c in all_candidats.data:
@@ -2234,6 +2293,7 @@ def postuler():
                         pass
             new_num = max_num + 1
             numero_dossier = str(new_num)
+            
             def save_file_to_supabase(field, suffix):
                 f = request.files.get(field)
                 if f and f.filename and allowed_file(f.filename):
@@ -2242,12 +2302,15 @@ def postuler():
                     result = upload_file_to_supabase(f, blob_name, f.content_type)
                     return result if result else ''
                 return ''
+            
             cv_filename = save_file_to_supabase('cv', 'cv')
             if request.files.get('cv') and not cv_filename:
                 return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
+            
             lettre_filename = save_file_to_supabase('lettre', 'lettre')
             if request.files.get('lettre') and not lettre_filename:
                 return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
+            
             att_filenames = []
             for f in request.files.getlist('attestation'):
                 if f and f.filename and allowed_file(f.filename):
@@ -2256,6 +2319,7 @@ def postuler():
                     result = upload_file_to_supabase(f, blob_name, f.content_type)
                     if result:
                         att_filenames.append(blob_name)
+            
             token = uuid.uuid4().hex
             supabase.table('candidats').insert({
                 "token": token,
@@ -2277,6 +2341,7 @@ def postuler():
                 "analyse_status": "pending",
                 "date_candidature": datetime.datetime.now().isoformat()
             }).execute()
+            
             if is_poste_actif(poste):
                 threading.Thread(target=run_analysis_for_candidat, args=(token, cv_filename, lettre_filename, att_filenames, poste, False), daemon=True).start()
                 analyse_msg = f'Analyse automatique en cours avec {len(ACTIVE_MODELS)} modele(s) IA'
@@ -2286,17 +2351,24 @@ def postuler():
                     "analyse_status": "closed_post_no_analysis",
                     "analyse_auto_date": datetime.datetime.now().isoformat()
                 }).eq('token', token).execute()
+            
             nom_complet = f"{prenom} {nom}".strip()
             sujet_confirmation = f"Confirmation de candidature – {poste}"
             corps_confirmation = f"""Bonjour {nom_complet},
+
 Nous accusons reception de votre candidature pour le poste de {poste}.
 Votre dossier sera analyse par notre systeme d'intelligence artificielle dans les plus brefs delais.
 Vous recevrez une notification lorsque l'analyse sera terminee.
+
 Sans reponse de notre part sous deux (2) semaines, veuillez considerer que votre candidature n'a pas ete retenue.
+
 Pour toute information : contact@cdotchad.com.
+
 Cordialement,
 L'equipe RecrutBank"""
+            
             threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
+            
             return jsonify({
                 'message': 'Candidature soumise avec succes',
                 'token': token,
@@ -2626,39 +2698,382 @@ def reanalyze_all_candidates():
             'reanalyzed_count': reanalyzed_count,
             'total_candidates': len(candidates_to_reanalyze),
             'skipped_closed_posts': candidates_skipped,
-            'errors': errors[:10],
-            'errors_count': len(errors)
-        }), 200
+            'workers_used': MAX_WORKERS,
+            'elapsed_seconds': round(elapsed, 1),
+            'errors': errors[:10]
+        }), 202
     except Exception as e:
-        logger.error(f"Erreur reanalyze-all: {e}")
+        import traceback
+        traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
-# =====================================================================
-# ✅ ROUTE HEALTH CHECK (Placée ici pour avoir accès à toutes les variables)
-# =====================================================================
-@app.route('/', methods=['GET', 'HEAD'])
-def health_check():
-    active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
+@app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
+@jwt_required()
+def reanalyze_by_poste(poste):
+    if poste not in POSTES:
+        return jsonify({'error': f'Poste inconnu: {poste}'}), 400
+    if not is_poste_actif(poste):
+        return jsonify({
+            'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.',
+            'poste': poste,
+            'statut': 'cloture',
+            'postes_actifs': POSTES_ACTIFS
+        }), 403
+    try:
+        if not supabase:
+            return jsonify({'error': 'Supabase non configure'}), 500
+        response = supabase.table('candidats').select('*').eq('poste', poste).execute()
+        keys = response.data if response.data else []
+        if not keys:
+            return jsonify({'message': f'Aucune candidature pour le poste "{poste}"'}), 200
+        candidates_with_cv = [k for k in keys if k.get('cv_filename')]
+        if not candidates_with_cv:
+            return jsonify({'message': f'Aucun CV trouve pour le poste "{poste}"'}), 200
+        now_iso = datetime.datetime.now().isoformat()
+        for data in candidates_with_cv:
+            try:
+                supabase.table('candidats').update({
+                    "analyse_status": "reanalyzing",
+                    "reanalyze_trigger": now_iso,
+                    "reanalyze_reason": f"Reanalyse manuelle parallele : {poste}"
+                }).eq('token', data.get('token')).execute()
+            except Exception:
+                pass
+        def analyze_one(data):
+            try:
+                token = data.get('token')
+                cv_fn = data.get('cv_filename')
+                lm_fn = data.get('lettre_filename')
+                att_raw = data.get('attestation_filenames', '[]')
+                if not cv_fn:
+                    return (token, False, "CV manquant")
+                run_analysis_for_candidat(token, cv_fn, lm_fn, att_raw, poste, True)
+                return (token, True, "OK")
+            except Exception as e:
+                return (data.get('token'), False, str(e))
+        MAX_WORKERS = min(8, len(candidates_with_cv))
+        start_time = time.time()
+        reanalyzed_count = 0
+        errors = []
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            futures = [executor.submit(analyze_one, c) for c in candidates_with_cv]
+            for future in as_completed(futures):
+                try:
+                    token, success, msg = future.result(timeout=300)
+                    if success:
+                        reanalyzed_count += 1
+                    else:
+                        errors.append(f"Token {token}: {msg}")
+                except Exception as e:
+                    errors.append(f"Erreur: {str(e)}")
+        elapsed = time.time() - start_time
+        gc.collect()
+        return jsonify({
+            'message': f'Reanalyse terminee pour le poste "{poste}"',
+            'poste': poste,
+            'statut': 'actif',
+            'reanalyzed_count': reanalyzed_count,
+            'total_candidates': len(candidates_with_cv),
+            'workers_used': MAX_WORKERS,
+            'elapsed_seconds': round(elapsed, 1),
+            'errors': errors[:10]
+        }), 202
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/recruteur/cleanup-closed', methods=['POST'])
+@jwt_required()
+def cleanup_closed_statuses():
+    if not supabase:
+        return jsonify({'error': 'Supabase non configure'}), 500
+    response = supabase.table('candidats').select('token, poste, analyse_status').execute()
+    fixed = 0
+    for row in (response.data or []):
+        if row.get('poste') in POSTES_CLOTURES and row.get('analyse_status') in ('reanalyzing', 'pending'):
+            supabase.table('candidats').update({"analyse_status": "completed"}).eq('token', row['token']).execute()
+            fixed += 1
     return jsonify({
-        'status': 'ok',
-        'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v13.5-free-models',
-        'features': {
-            'ia_available': IA_ANALYSE_ACTIVE,
-            'ia_models': active_models,
-            'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': '100% IA avec fallback multi-modeles gratuits',
-            'scoring_max': 14,
-            'postes_actifs': POSTES_ACTIFS,
-            'postes_clotures': POSTES_CLOTURES,
-            'version': 'v13.5-free-models'
-        }
+        'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)',
+        'fixed': fixed,
+        'postes_concernes': POSTES_CLOTURES
     }), 200
 
 # =====================================================================
-# ✅ POINT D'ENTRÉE
+# TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
 # =====================================================================
+@app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
+def download_upload(filename):
+    if not supabase:
+        return jsonify({'error': 'Supabase non configure'}), 500
+    try:
+        file_bytes = download_file_from_supabase_robust(filename)
+        if not file_bytes:
+            return jsonify({'error': 'Fichier introuvable'}), 404
+        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+        mimetype = 'application/octet-stream'
+        if ext == 'pdf':
+            mimetype = 'application/pdf'
+        elif ext == 'docx':
+            mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        elif ext == 'doc':
+            mimetype = 'application/msword'
+        elif ext == 'txt':
+            mimetype = 'text/plain'
+        return send_file(
+            io.BytesIO(file_bytes),
+            mimetype=mimetype,
+            as_attachment=False,
+            download_name=filename
+        )
+    except Exception as e:
+        logger.error(f"Erreur telechargement upload {filename}: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/recruteur/export/<fmt>', methods=['GET'])
+@jwt_required()
+def export_candidates(fmt):
+    try:
+        poste_filter = request.args.get('poste', '')
+        statut_filter = request.args.get('statut', '')
+        date_start = request.args.get('date_start', '')
+        date_end = request.args.get('date_end', '')
+        min_score = request.args.get('min_score', type=int)
+        if not supabase:
+            return jsonify({'error': 'Supabase non configure'}), 500
+        response = supabase.table('candidats').select('*').execute()
+        all_candidats = response.data if response.data else []
+        result = []
+        for c in all_candidats:
+            c['id'] = c.get('token', '')
+            if poste_filter and c.get('poste') != poste_filter:
+                continue
+            if statut_filter and c.get('statut', 'en_attente') != statut_filter:
+                continue
+            if min_score is not None:
+                try:
+                    if int(float(c.get('score', 0))) < min_score:
+                        continue
+                except (ValueError, TypeError):
+                    continue
+            if date_start or date_end:
+                dc = c.get('date_candidature', '')
+                if dc:
+                    try:
+                        dc_date = dc[:10]
+                        if date_start and dc_date < date_start:
+                            continue
+                        if date_end and dc_date > date_end:
+                            continue
+                    except Exception:
+                        pass
+            for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
+                if c.get(field):
+                    try:
+                        c[f'{field}_parsed'] = json.loads(c[field])
+                    except Exception:
+                        pass
+            result.append(c)
+        result = sort_candidats(result)
+        poste_label = poste_filter if poste_filter else "Tous les postes"
+        ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        if fmt == 'excel':
+            buf = generate_excel_report_enhanced(result, poste_label)
+            if not buf:
+                return jsonify({'error': 'Erreur generation Excel'}), 500
+            filename = f"candidatures_{ts}.xlsx"
+            return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name=filename)
+        elif fmt == 'pdf':
+            buf = generate_pdf_report_enhanced(result, poste_label)
+            if not buf:
+                return jsonify({'error': 'Erreur generation PDF'}), 500
+            filename = f"candidatures_{ts}.pdf"
+            return send_file(buf, mimetype='application/pdf', as_attachment=True, download_name=filename)
+        elif fmt == 'word':
+            buf = generate_word_report_enhanced(result, poste_label)
+            if not buf:
+                return jsonify({'error': 'Erreur generation Word'}), 500
+            filename = f"candidatures_{ts}.docx"
+            return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document', as_attachment=True, download_name=filename)
+        elif fmt == 'csv':
+            csv_str = generate_csv_report_enhanced(result, poste_label)
+            if not csv_str:
+                return jsonify({'error': 'Erreur generation CSV'}), 500
+            filename = f"candidatures_{ts}.csv"
+            csv_bytes = io.BytesIO(csv_str.encode('utf-8-sig'))
+            return send_file(csv_bytes, mimetype='text/csv; charset=utf-8', as_attachment=True, download_name=filename)
+        else:
+            return jsonify({'error': f'Format inconnu: {fmt}. Utilisez excel, pdf, word ou csv.'}), 400
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        logger.error(f"Erreur export: {e}")
+        return jsonify({'error': str(e)}), 500
+
+# =====================================================================
+# TELECHARGEMENT DES DOSSIERS EN ZIP
+# =====================================================================
+def _cleanup_zip_jobs():
+    now = time.time()
+    with _ZIP_JOBS_LOCK:
+        expired = [job_id for job_id, job in _ZIP_JOBS.items() if now - job.get('created', 0) > _ZIP_JOBS_MAX_AGE_SECONDS]
+        for job_id in expired:
+            try:
+                tmp_path = _ZIP_JOBS[job_id].get('path')
+                if tmp_path and os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+            del _ZIP_JOBS[job_id]
+
+def _build_zip_job(job_id, candidats, poste_filter):
+    try:
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['status'] = 'running'
+            _ZIP_JOBS[job_id]['total'] = len(candidats)
+            _ZIP_JOBS[job_id]['progress'] = 0
+        tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+        tmp_path = tmp_file.name
+        tmp_file.close()
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['path'] = tmp_path
+        with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for idx, c in enumerate(candidats):
+                if _ZIP_JOBS[job_id].get('status') == 'error':
+                    break
+                cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
+                dossier = c.get('numero_dossier', 'SansNumero')
+                folder = f"{dossier}_{cand_name}"
+                if c.get('cv_filename'):
+                    try:
+                        data = download_file_from_supabase_robust(c['cv_filename'])
+                        if data:
+                            zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
+                    except Exception as e:
+                        logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
+                if c.get('lettre_filename'):
+                    try:
+                        data = download_file_from_supabase_robust(c['lettre_filename'])
+                        if data:
+                            zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
+                    except Exception as e:
+                        logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
+                atts = c.get('attestation_filenames_parsed', [])
+                if isinstance(atts, str):
+                    try: atts = json.loads(atts)
+                    except: atts = []
+                for att in atts:
+                    try:
+                        data = download_file_from_supabase_robust(att)
+                        if data:
+                            zf.writestr(f"{folder}/Certificat_{att}", data)
+                    except Exception as e:
+                        logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
+                with _ZIP_JOBS_LOCK:
+                    _ZIP_JOBS[job_id]['progress'] = idx + 1
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['status'] = 'done'
+    except Exception as e:
+        logger.error(f"Erreur generation ZIP job {job_id}: {e}")
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id]['status'] = 'error'
+            _ZIP_JOBS[job_id]['error'] = str(e)
+
+@app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
+@jwt_required()
+def start_zip_dossiers():
+    if not supabase:
+        return jsonify({'error': 'Supabase non configure'}), 500
+    try:
+        _cleanup_zip_jobs()
+        poste_filter = request.args.get('poste', '')
+        date_start = request.args.get('date_start', '')
+        date_end = request.args.get('date_end', '')
+        response = supabase.table('candidats').select('*').execute()
+        all_candidats = response.data if response.data else []
+        result = []
+        for c in all_candidats:
+            if poste_filter and c.get('poste') != poste_filter:
+                continue
+            if date_start or date_end:
+                dc = c.get('date_candidature', '')
+                if dc:
+                    try:
+                        dc_date = dc[:10]
+                        if date_start and dc_date < date_start:
+                            continue
+                        if date_end and dc_date > date_end:
+                            continue
+                    except Exception:
+                        pass
+            if c.get('attestation_filenames'):
+                try:
+                    c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
+                except Exception:
+                    c['attestation_filenames_parsed'] = []
+            result.append(c)
+        if not result:
+            return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
+        job_id = uuid.uuid4().hex
+        with _ZIP_JOBS_LOCK:
+            _ZIP_JOBS[job_id] = {
+                'status': 'pending',
+                'progress': 0,
+                'total': len(result),
+                'created': time.time(),
+                'path': None
+            }
+        threading.Thread(target=_build_zip_job, args=(job_id, result, poste_filter), daemon=True).start()
+        return jsonify({'job_id': job_id, 'total': len(result)}), 200
+    except Exception as e:
+        logger.error(f"Erreur start ZIP: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
+@jwt_required()
+def get_zip_status(job_id):
+    with _ZIP_JOBS_LOCK:
+        job = _ZIP_JOBS.get(job_id)
+        if not job:
+            return jsonify({'error': 'Job introuvable ou expiré'}), 404
+        return jsonify({
+            'status': job.get('status', 'pending'),
+            'progress': job.get('progress', 0),
+            'total': job.get('total', 0),
+            'error': job.get('error', None)
+        }), 200
+
+@app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
+@jwt_required()
+def download_zip_dossiers(job_id):
+    with _ZIP_JOBS_LOCK:
+        job = _ZIP_JOBS.get(job_id)
+        if not job:
+            return jsonify({'error': 'Job introuvable ou expiré'}), 404
+        if job.get('status') != 'done':
+            return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
+        tmp_path = job.get('path')
+        if not tmp_path or not os.path.exists(tmp_path):
+            return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
+        def cleanup_after_send(path):
+            time.sleep(2)
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                with _ZIP_JOBS_LOCK:
+                    if job_id in _ZIP_JOBS:
+                        del _ZIP_JOBS[job_id]
+            except Exception:
+                pass
+        threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
+        return send_file(
+            tmp_path,
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        )
+
 if __name__ == '__main__':
-    port = int(os.getenv('PORT', 5000))
-    logger.info(f"🚀 Démarrage sur le port {port}")
+    port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=False)
