@@ -233,7 +233,7 @@ def _keep_alive_loop():
             logger.debug(f"Keep-alive OK ({r.status_code})")
         except Exception as e:
             logger.debug(f"Keep-alive échec: {e}")
-        time.sleep(60)
+        time.sleep(30)
 
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
 
@@ -457,9 +457,9 @@ def extract_text_from_pdf_robust(file_bytes, filename):
         try:
             logger.info(f"🔍 PDF semble scanné, activation de l'OCR pour {filename}")
             # Convertir le PDF en images (300 DPI pour une bonne précision)
-            images = convert_from_bytes(file_bytes, dpi=300)
+            images = convert_from_bytes(file_bytes, dpi=150)
             ocr_text = ""
-            total_images = min(len(images), MAX_PDF_PAGES)
+            total_images = min(len(images), 5)
             for i, img in enumerate(images[:total_images]):
                 try:
                     # Extraire le texte en français
