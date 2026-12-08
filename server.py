@@ -15,6 +15,7 @@ try:
     load_dotenv()
 except ImportError:
     pass
+
 # =====================================================================
 # IMPORTS POUR L'EXTRACTION DE TEXTE (Y COMPRIS OCR POUR PDF SCANNÉS)
 # =====================================================================
@@ -23,11 +24,13 @@ try:
     PDFPLUMBER_AVAILABLE = True
 except ImportError:
     PDFPLUMBER_AVAILABLE = False
+
 try:
     import PyPDF2
     PYPDF2_AVAILABLE = True
 except ImportError:
     PYPDF2_AVAILABLE = False
+
 try:
     import pytesseract
     from pdf2image import convert_from_bytes
@@ -36,16 +39,19 @@ try:
 except ImportError:
     OCR_AVAILABLE = False
     logger.warning("⚠️ OCR non disponible.")
+
 try:
     from docx import Document
     DOCX_AVAILABLE = True
 except ImportError:
     DOCX_AVAILABLE = False
+
 try:
     import chardet
     CHARDET_AVAILABLE = True
 except ImportError:
     CHARDET_AVAILABLE = False
+
 try:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib import colors
@@ -58,6 +64,7 @@ try:
     REPORTLAB_AVAILABLE = True
 except ImportError:
     REPORTLAB_AVAILABLE = False
+
 try:
     import openpyxl
     from openpyxl import Workbook, load_workbook
@@ -68,6 +75,7 @@ try:
     OPENPYXL_AVAILABLE = True
 except ImportError:
     OPENPYXL_AVAILABLE = False
+
 try:
     from openai import OpenAI
     OPENAI_AVAILABLE = True
@@ -75,6 +83,17 @@ try:
 except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"❌ Erreur import OpenAI: {e}")
+
+# ✅ NOUVEAU : Google Gemini
+try:
+    from google import genai
+    from google.genai import types
+    GEMINI_AVAILABLE = True
+    logger.info("✅ Google Gemini (genai) importé avec succès")
+except ImportError:
+    GEMINI_AVAILABLE = False
+    logger.warning("⚠️ Google Gemini non disponible. pip install google-genai")
+
 # =====================================================================
 # CONFIGURATION & SÉCURITÉ
 # =====================================================================
@@ -83,51 +102,92 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+
+# 🔐 CLÉ API POUR SÉCURISER L'ENDPOINT /api/candidats/postuler
 CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
+
+# ✅ URL publique du backend (pour le keep-alive interne)
 BACKEND_URL = os.getenv("BACKEND_URL", "https://backend1-1-lwnw.onrender.com")
+
+# ✅ NOUVEAU : Clé API Google Gemini (gratuite, sans carte bancaire)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
 logger.info(f"🔑 DEEPSEEK_API_KEY: {'✅ Presente' if DEEPSEEK_API_KEY else '❌ Manquante'}")
 logger.info(f"🔐 CDOTCHAD_API_KEY: {'✅ Presente' if CDOTCHAD_API_KEY else '❌ Manquante'}")
 logger.info(f"🔍 OCR Disponible: {'✅ Oui' if OCR_AVAILABLE else '❌ Non'}")
+logger.info(f"💎 GEMINI_API_KEY: {'✅ Presente' if GEMINI_API_KEY else '❌ Manquante'}")
 logger.info(f"🌐 BACKEND_URL (keep-alive): {BACKEND_URL}")
+
 _client = None
 _PROVIDER = "None"
 _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
+
 # =====================================================================
-# ✅ CONFIGURATION DES MODELES IA (v14.3 - TESTÉS DÉCEMBRE 2026)
-# 3 modèles gratuits VALIDÉS (429 = existe, 404 = retiré)
+# ✅ CONFIGURATION MULTI-PROVIDER (v14.4 - Gemini + OpenRouter)
 # =====================================================================
+GEMINI_MODELS = [
+    {
+        "name": "Gemini 3.5 Flash",
+        "model": "gemini-3.5-flash",
+        "priority": 1,
+        "supports_reasoning": False,
+    },
+]
+
 OPENROUTER_MODELS = [
     {
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
-        "priority": 1,
-        "supports_reasoning": False,
-    },
-    {
-        "name": "Gemma 4 26B",
-        "model": os.getenv("IA_MODEL_2", "google/gemma-4-26b-a4b-it:free"),
-        "priority": 2,
+        "priority": 10,
         "supports_reasoning": False,
     },
     {
         "name": "OpenRouter Free Router",
         "model": os.getenv("IA_MODEL_3", "openrouter/free"),
-        "priority": 3,
+        "priority": 11,
         "supports_reasoning": False,
     },
 ]
+
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "5"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
+
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
-    for model_config in OPENROUTER_MODELS:
-        if OPENROUTER_API_KEY:
+
+    # === TIER 1 : Google Gemini (gratuit, stable, rapide) ===
+    if GEMINI_API_KEY and GEMINI_AVAILABLE:
+        try:
+            client = genai.Client(api_key=GEMINI_API_KEY)
+            # Test avec le modèle Gemini 3.5 Flash
+            resp = client.models.generate_content(
+                model="gemini-3.5-flash",
+                contents="Test"
+            )
+            if resp and resp.text:
+                ACTIVE_MODELS.append({
+                    "client": client,
+                    "model": "gemini-3.5-flash",
+                    "name": "Gemini 3.5 Flash",
+                    "provider": "Google",
+                    "base_url": "google",
+                    "priority": 1,
+                    "supports_reasoning": False,
+                    "is_gemini": True
+                })
+                logger.info(f"✅ Gemini 3.5 Flash initialise avec succes")
+        except Exception as e:
+            logger.warning(f"⚠️ Gemini indisponible: {e}")
+
+    # === TIER 2 : OpenRouter (fallback) ===
+    if OPENROUTER_API_KEY:
+        for model_config in OPENROUTER_MODELS:
             try:
                 client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=30)
                 test_response = client.chat.completions.create(
@@ -144,9 +204,10 @@ def initialize_ia_clients():
                         "provider": "OpenRouter",
                         "base_url": OPENROUTER_BASE_URL,
                         "priority": model_config.get("priority", 10),
-                        "supports_reasoning": model_config.get("supports_reasoning", False)
+                        "supports_reasoning": model_config.get("supports_reasoning", False),
+                        "is_gemini": False
                     })
-                    logger.info(f"✅ {model_config['name']} ({model_config['model']}) initialise avec succes")
+                    logger.info(f"✅ OpenRouter - {model_config['name']} initialise avec succes")
             except Exception as e:
                 error_str = str(e)
                 if "429" in error_str or "rate limit" in error_str.lower():
@@ -158,11 +219,14 @@ def initialize_ia_clients():
                         "provider": "OpenRouter",
                         "base_url": OPENROUTER_BASE_URL,
                         "priority": model_config.get("priority", 10),
-                        "supports_reasoning": model_config.get("supports_reasoning", False)
+                        "supports_reasoning": model_config.get("supports_reasoning", False),
+                        "is_gemini": False
                     })
                     logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
+
+    # === TIER 3 : DeepSeek (si clé fournie) ===
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com", timeout=30)
@@ -180,12 +244,15 @@ def initialize_ia_clients():
                     "provider": "DeepSeek",
                     "base_url": "https://api.deepseek.com",
                     "priority": 99,
-                    "supports_reasoning": False
+                    "supports_reasoning": False,
+                    "is_gemini": False
                 })
                 logger.info(f"✅ DeepSeek initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
+
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
+
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
         _MODEL = ACTIVE_MODELS[0]["model"]
@@ -194,11 +261,14 @@ def initialize_ia_clients():
         logger.info(f"✅ {len(ACTIVE_MODELS)} modele(s) IA actif(s):")
         for m in ACTIVE_MODELS:
             supports = "[LOGIQUE]" if m.get("supports_reasoning", False) and OPENROUTER_REASONING_ENABLED else "[STANDARD]"
-            logger.info(f"   {supports} {m['name']} ({m['model']})")
+            provider_tag = "💎 Google" if m.get("is_gemini") else "🌐 OpenRouter"
+            logger.info(f"   {supports} {provider_tag} - {m['name']} ({m['model']})")
     else:
         IA_ANALYSE_ACTIVE = False
         logger.warning("⚠️ AUCUN MODELE IA DISPONIBLE")
+
 initialize_ia_clients()
+
 # =====================================================================
 # ✅ KEEP-ALIVE INTERNE (empêche la mise en veille Render Free)
 # =====================================================================
@@ -216,19 +286,25 @@ def _keep_alive_loop():
         except Exception as e:
             logger.debug(f"Keep-alive échec: {e}")
         time.sleep(30)
+
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
+
 # ✅ CONCURRENCE LIMITÉE pour éviter l'OOM
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))
+
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
+
 _ZIP_JOBS = {}
 _ZIP_JOBS_LOCK = threading.Lock()
 _ZIP_JOBS_MAX_AGE_SECONDS = 3600
 _ZIP_MAX_WORKERS = int(os.getenv("ZIP_MAX_WORKERS", "25"))
+
 app = Flask(__name__)
+
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
     "https://backend1-1-lwnw.onrender.com",
@@ -236,6 +312,7 @@ ALLOWED_ORIGINS = [
     "http://localhost:5000",
     "http://localhost:3000"
 ]
+
 CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
@@ -245,6 +322,7 @@ CORS(app, resources={
         "max_age": 600
     }
 })
+
 @app.after_request
 def after_request(response):
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,X-API-KEY')
@@ -253,44 +331,51 @@ def after_request(response):
     if request.method == 'OPTIONS':
         response.status_code = 204
     return response
+
 @app.route('/', methods=['GET', 'HEAD'])
 def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v14.3-coherence-fix',
+        'version': 'v14.4-gemini-multi-provider',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
             'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': '100% IA avec fallback multi-modeles gratuits + OCR mémoire-safe',
+            'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe',
             'keep_alive': True,
             'resume_interrupted': True,
             'score_consistency_enforced': True,
             'scoring_max': 14,
             'postes_actifs': POSTES_ACTIFS,
             'postes_clotures': POSTES_CLOTURES,
-            'version': 'v14.3-coherence-fix'
+            'version': 'v14.4-gemini-multi-provider'
         }
     }), 200
+
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
 jwt = JWTManager(app)
+
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "candidatures")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
+
 app.config['SMTP_HOST'] = os.getenv('SMTP_HOST', 'smtp.gmail.com')
 app.config['SMTP_PORT'] = int(os.getenv('SMTP_PORT', 587))
 app.config['SMTP_USER'] = os.getenv('SMTP_USER', '')
 app.config['SMTP_PASSWORD'] = os.getenv('SMTP_PASSWORD', '')
 app.config['SMTP_FROM'] = os.getenv('SMTP_FROM', 'RecrutBank RH <oualoumidjeupisne@gmail.com>')
 app.config['SMTP_USE_TLS'] = os.getenv('SMTP_USE_TLS', 'true').lower() == 'true'
+
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'txt'}
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
         return None
@@ -305,6 +390,7 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     except Exception as e:
         logger.error(f"Upload error: {e}")
         return None
+
 def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BASE_DELAY, max_delay=DOWNLOAD_MAX_DELAY):
     def decorator(func):
         def wrapper(*args, **kwargs):
@@ -329,6 +415,7 @@ def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BAS
             raise last_exception
         return wrapper
     return decorator
+
 @retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES)
 def download_file_from_supabase_robust(blob_name):
     if not supabase:
@@ -340,6 +427,7 @@ def download_file_from_supabase_robust(blob_name):
         except Exception as e:
             logger.error(f"Erreur telechargement {blob_name}: {e}")
             raise
+
 def download_file_from_supabase(blob_name):
     if not supabase:
         return None
@@ -352,6 +440,7 @@ def download_file_from_supabase(blob_name):
             return download_file_from_supabase_robust(blob_name)
         logger.error(f"Download error: {e}")
         return None
+
 def get_signed_url(blob_name, expiration_minutes=60):
     if not supabase:
         return None
@@ -361,6 +450,7 @@ def get_signed_url(blob_name, expiration_minutes=60):
     except Exception as e:
         logger.error(f"Signed URL error: {e}")
         return None
+
 def send_email(to_email, subject, body):
     import requests
     import re as _re
@@ -386,13 +476,16 @@ def send_email(to_email, subject, body):
         return response.status_code == 201
     except Exception:
         return False
+
 def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode()).hexdigest()
+
 def normalize_spaces(text):
     if not text:
         return ""
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
+
 def normalize_unicode(text):
     if not text:
         return ""
@@ -400,19 +493,19 @@ def normalize_unicode(text):
     text = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', text)
     text = re.sub(r'[\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000]', ' ', text)
     return text.strip()
+
 MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
+
 # =====================================================================
 # ✅ EXTRACTION DE TEXTE MÉMOIRE-SAFE (Anti-OOM)
-# Corrections : 100 DPI, max 3 pages, grayscale, libération mémoire
 # =====================================================================
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
         logger.warning(f"PDF trop volumineux: {filename}")
         return ""
     text = ""
-    # 1. Extraction native (rapide, peu de mémoire)
     if PDFPLUMBER_AVAILABLE:
         try:
             with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
@@ -433,7 +526,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
-    # 2. ✅ OCR MÉMOIRE-SAFE : page par page, grayscale, 100 DPI, max 3 pages
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
             logger.info(f"🔍 PDF scanné détecté, OCR mémoire-safe pour {filename}")
@@ -442,13 +534,12 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 page_count = pdf2image.pdfinfo_from_bytes(file_bytes)["Pages"]
             except Exception:
                 page_count = 1
-            total_pages = min(page_count, 3)  # ✅ MAX 3 PAGES
+            total_pages = min(page_count, 3)
             ocr_text = ""
             for i in range(total_pages):
                 img = None
                 images = None
                 try:
-                    # ✅ Convertir UNE SEULE page à la fois (pas de output_type)
                     images = convert_from_bytes(
                         file_bytes,
                         dpi=100,
@@ -458,7 +549,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     if not images:
                         continue
                     img = images[0]
-                    # ✅ Grayscale = 3x moins de mémoire
                     if img.mode != 'L':
                         img = img.convert('L')
                     page_text = pytesseract.image_to_string(img, lang='fra')
@@ -471,7 +561,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     logger.warning(f"OCR page {i} erreur: {e}")
                     continue
                 finally:
-                    # ✅ LIBÉRER LA MÉMOIRE IMMÉDIATEMENT avec try/except
                     try:
                         if images is not None:
                             del images
@@ -490,7 +579,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
             logger.warning(f"⚠️ Echec de l'OCR pour {filename}: {e}")
         finally:
             gc.collect()
-    # 3. Dernier recours : PyPDF2
     if len(text.strip()) < 50 and PYPDF2_AVAILABLE:
         try:
             reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
@@ -511,6 +599,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
     return text.strip() if text.strip() else ""
+
 def extract_text_from_docx_robust(file_bytes):
     if not DOCX_AVAILABLE:
         return ""
@@ -568,6 +657,7 @@ def extract_text_from_docx_robust(file_bytes):
         except Exception as e:
             logger.warning(f"Extraction brute echouee: {e}")
     return ""
+
 def extract_text_from_txt(file_bytes):
     if CHARDET_AVAILABLE:
         try:
@@ -588,6 +678,7 @@ def extract_text_from_txt(file_bytes):
         except (UnicodeDecodeError, UnicodeError):
             continue
     return ""
+
 def extract_text_robust_from_bytes(file_bytes, filename):
     if not file_bytes:
         return ""
@@ -603,6 +694,7 @@ def extract_text_robust_from_bytes(file_bytes, filename):
         text = extract_text_from_txt(file_bytes)
         logger.info(f"Extraction TXT {filename}: {len(text)} caracteres")
     return text.strip() if text.strip() else ""
+
 def init_recruteur():
     try:
         if supabase:
@@ -615,7 +707,9 @@ def init_recruteur():
                 }).execute()
     except Exception as e:
         logger.warning(f"Erreur initialisation recruteur : {e}")
+
 init_recruteur()
+
 # =====================================================================
 # LISTE DES POSTES (FILET DE SÉCURITÉ)
 # =====================================================================
@@ -638,10 +732,13 @@ POSTES = [
     "Chef de Section Compensation",
     "Charge(e) d'Administration de Credit"
 ]
+
 POSTES_ACTIFS = [
     "Chef de Division MRC (Multinationale et Regionale Corporate)"
 ]
+
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
+
 # =====================================================================
 # GRILLES D'EVALUATION (FILET DE SÉCURITÉ)
 # =====================================================================
@@ -814,6 +911,7 @@ GRILLE = {
         "description": "Data Analyst Finance - Analyse de donnees financieres et reporting"
     }
 }
+
 GRILLE["Responsable Administration de Credit"] = {
     "eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"],
     "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"],
@@ -950,6 +1048,7 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
     "regles_metier": [], "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
 }
+
 # =====================================================================
 # GESTION DYNAMIQUE DES POSTES
 # =====================================================================
@@ -985,9 +1084,11 @@ def sync_postes_to_memory():
     except Exception as e:
         logger.error(f"⚠️ Erreur sync_postes_to_memory: {e} - utilisation des listes en dur")
         return False
+
 sync_postes_to_memory()
+
 # =====================================================================
-# ✅ REPRENDRE LES ANALYSES INTERROMPUES (après restart Render)
+# ✅ REPRENDRE LES ANALYSES INTERROMPUES
 # =====================================================================
 def resume_interrupted_analyses():
     if not supabase or not IA_ANALYSE_ACTIVE:
@@ -1042,9 +1143,12 @@ def resume_interrupted_analyses():
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"❌ Erreur resume_interrupted_analyses: {e}")
+
 threading.Timer(15, resume_interrupted_analyses).start()
+
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
+
 # =====================================================================
 # ROUTES ADMIN
 # =====================================================================
@@ -1059,6 +1163,7 @@ def get_all_postes_config():
     except Exception as e:
         logger.error(f"Erreur get_all_postes_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
@@ -1106,6 +1211,7 @@ def save_poste_config():
     except Exception as e:
         logger.error(f"Erreur save_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
@@ -1122,6 +1228,7 @@ def delete_poste_config(poste_name):
     except Exception as e:
         logger.error(f"Erreur delete_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 # =====================================================================
 # FONCTIONS UTILITAIRES IA
 # =====================================================================
@@ -1167,6 +1274,7 @@ def parse_json_robust(result_text):
                             continue
             logger.error("❌ Aucun JSON trouve dans la reponse")
             return None
+
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try:
         s = float(score) if score is not None else 0
@@ -1184,6 +1292,7 @@ def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=N
         return "Potentiel a evaluer en entretien"
     else:
         return "Rejet"
+
 def get_statut_from_decision(decision, flags_elim=None):
     if flags_elim and len(flags_elim) > 0:
         return "rejete"
@@ -1195,6 +1304,7 @@ def get_statut_from_decision(decision, flags_elim=None):
         return "entretien"
     else:
         return "rejete"
+
 def sort_candidats(candidats):
     statut_order = {'retenu': 0, 'entretien': 1, 'en_attente': 2, 'rejete': 3}
     def get_score(candidat):
@@ -1206,23 +1316,16 @@ def sort_candidats(candidats):
         statut_order.get(x.get('statut', 'en_attente'), 99),
         -get_score(x)
     ))
+
 # =====================================================================
-# ✅ NOUVEAU : FONCTION DE COHÉRENCE DES SCORES
-# Détecte et corrige l'incohérence : points forts mais sous-scores à 0
+# ✅ FONCTION DE COHÉRENCE DES SCORES
 # =====================================================================
 def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, poste):
-    """
-    Corrige les incohérences détectées par l'IA.
-    Règle : si des points forts existent mais tous les sous-scores sont à 0,
-    on applique des planchers basés sur les mots-clés des points forts.
-    """
     if not points_forts:
         return sous_scores, False
-    # Vérifier si TOUS les sous-scores sont à 0
     total = sum(sous_scores.values())
     if total > 0:
-        return sous_scores, False  # Déjà cohérent
-    # MAPPING mots-clés → critères de score
+        return sous_scores, False
     keyword_map = {
         'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'],
         'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'],
@@ -1251,7 +1354,6 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
         'lettre_motivation': ['lettre', 'motivation', 'candidature'],
     }
-    # Appliquer les planchers
     corrections = []
     for key in list(sous_scores.keys()):
         max_val = grille.get('scores_max', {}).get(key, 1)
@@ -1268,7 +1370,6 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
             if matched:
                 break
         if matched:
-            # Plancher : minimum 1/3 du max, arrondi au supérieur
             floor_value = max(1, int((max_val + 2) // 3))
             sous_scores[key] = floor_value
             corrections.append(f"{key}={floor_value}")
@@ -1276,6 +1377,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         logger.warning(f"🔧 COHÉRENCE FORCÉE pour {poste}: {', '.join(corrections)}")
         return sous_scores, True
     return sous_scores, False
+
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
     if not grille:
@@ -1304,7 +1406,6 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 6. L'analyse et montage de dossiers de credit valide le critere risque de credit
 7. Un profil trilingue (FR/EN/ZH) avec certification HSK = ANGLAIS VALIDE (2/2)
 """
-    # ✅ NOUVELLE RÈGLE DE COHÉRENCE CRITIQUE
     regles_coherence = """
 🟣 RÈGLE DE COHÉRENCE OBLIGATOIRE (NE JAMAIS VIOLER) :
 1. Les SOUS-SCORES doivent être évalués INDEPENDAMMENT des critères éliminatoires.
@@ -1404,65 +1505,87 @@ Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'expositio
 les sous-scores correspondants DOIVENT être > 0, MÊME si un critère éliminatoire est non satisfait.
 Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés."""
     return system_prompt, user_message
+
 # =====================================================================
-# ✅ FONCTION IA MISE A JOUR AVEC RETRIES ET TIMEOUT ROBUSTE
+# ✅ FONCTION IA MULTI-PROVIDER (Gemini + OpenRouter)
 # =====================================================================
-def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False):
+def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False, is_gemini=False):
     for attempt in range(IA_MAX_RETRIES):
         try:
-            payload = {
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_message}
-                ],
-                "temperature": 0.1,
-                "max_tokens": 4096,
-                "timeout": IA_MODEL_TIMEOUT,
-                "extra_headers": {
-                    "HTTP-Referer": "https://recrutment.onrender.com",
-                    "X-Title": "RecrutBank CV Analyzer"
-                },
-                "response_format": {"type": "json_object"}
-            }
-            if OPENROUTER_REASONING_ENABLED and supports_reasoning:
-                payload["reasoning"] = {"enabled": True, "effort": "medium"}
-                logger.info(f"🧠 Reasoning activé pour {model}")
-            logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
-            response = client.chat.completions.create(**payload)
-            if response is None:
-                logger.warning(f"   ⚠️ Réponse None (tentative {attempt + 1})")
-                if attempt < IA_MAX_RETRIES - 1:
-                    time.sleep(2 ** attempt)
-                    continue
-                return None
-            if not hasattr(response, 'choices') or response.choices is None or len(response.choices) == 0:
-                logger.warning(f"   ⚠️ Pas de choices (tentative {attempt + 1})")
-                if attempt < IA_MAX_RETRIES - 1:
-                    time.sleep(2 ** attempt)
-                    continue
-                return None
-            if response.choices[0].message is None:
-                logger.warning(f"   ⚠️ Message None (tentative {attempt + 1})")
-                if attempt < IA_MAX_RETRIES - 1:
-                    time.sleep(2 ** attempt)
-                    continue
-                return None
-            content = response.choices[0].message.content
-            if not content or len(content.strip()) < 10:
-                logger.warning(f"   ⚠️ Contenu trop court: {len(content) if content else 0} chars (tentative {attempt + 1})")
-                if attempt < IA_MAX_RETRIES - 1:
-                    time.sleep(2 ** attempt)
-                    continue
-                return None
-            logger.info(f"   ✅ Réponse valide: {len(content)} caractères")
-            return content
+            if is_gemini:
+                logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec Gemini {model}")
+                response = client.models.generate_content(
+                    model=model,
+                    contents=[
+                        {"role": "user", "parts": [{"text": system_prompt + "\n\n" + user_message}]}
+                    ],
+                    config=types.GenerateContentConfig(
+                        temperature=0.1,
+                        max_output_tokens=4096,
+                        response_mime_type="application/json"
+                    )
+                )
+                if response and response.text:
+                    content = response.text.strip()
+                    if len(content) >= 10:
+                        logger.info(f"   ✅ Gemini réponse valide: {len(content)} caractères")
+                        return content
+                    else:
+                        logger.warning(f"   ⚠️ Gemini réponse trop courte")
+                else:
+                    logger.warning(f"   ⚠️ Gemini réponse vide")
+            else:
+                payload = {
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_message}
+                    ],
+                    "temperature": 0.1,
+                    "max_tokens": 4096,
+                    "timeout": IA_MODEL_TIMEOUT,
+                    "extra_headers": {
+                        "HTTP-Referer": "https://recrutment.onrender.com",
+                        "X-Title": "RecrutBank CV Analyzer"
+                    },
+                    "response_format": {"type": "json_object"}
+                }
+                logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
+                response = client.chat.completions.create(**payload)
+                if response is None:
+                    logger.warning(f"   ⚠️ Réponse None (tentative {attempt + 1})")
+                    if attempt < IA_MAX_RETRIES - 1:
+                        time.sleep(2 ** attempt)
+                        continue
+                    return None
+                if not hasattr(response, 'choices') or response.choices is None or len(response.choices) == 0:
+                    logger.warning(f"   ⚠️ Pas de choices (tentative {attempt + 1})")
+                    if attempt < IA_MAX_RETRIES - 1:
+                        time.sleep(2 ** attempt)
+                        continue
+                    return None
+                if response.choices[0].message is None:
+                    logger.warning(f"   ⚠️ Message None (tentative {attempt + 1})")
+                    if attempt < IA_MAX_RETRIES - 1:
+                        time.sleep(2 ** attempt)
+                        continue
+                    return None
+                content = response.choices[0].message.content
+                if not content or len(content.strip()) < 10:
+                    logger.warning(f"   ⚠️ Contenu trop court: {len(content) if content else 0} chars (tentative {attempt + 1})")
+                    if attempt < IA_MAX_RETRIES - 1:
+                        time.sleep(2 ** attempt)
+                        continue
+                    return None
+                logger.info(f"   ✅ Réponse valide: {len(content)} caractères")
+                return content
         except Exception as e:
             error_str = str(e).lower()
             logger.warning(f"   ⚠️ Erreur (tentative {attempt + 1}): {e}")
             is_retryable = any(kw in error_str for kw in [
                 "429", "rate limit", "timeout", "timed out",
-                "connection", "503", "502", "504", "too many requests"
+                "connection", "503", "502", "504", "too many requests",
+                "resource_exhausted", "quota"
             ])
             if is_retryable and attempt < IA_MAX_RETRIES - 1:
                 wait_time = min(2 ** attempt * 5, 30)
@@ -1475,6 +1598,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
             else:
                 return None
     return None
+
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
         logger.error("❌ Aucun modele IA disponible")
@@ -1499,7 +1623,8 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 model_config["model"],
                 system_prompt,
                 user_message,
-                supports_reasoning=model_config.get("supports_reasoning", False)
+                supports_reasoning=model_config.get("supports_reasoning", False),
+                is_gemini=model_config.get("is_gemini", False)
             )
             if result_text and len(result_text.strip()) > 50:
                 used_model = model_config["name"]
@@ -1518,7 +1643,6 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     sous_scores = analyse.get('sous_scores', {})
     max_scores = grille.get('scores_max', {})
     score_max_total = grille.get('score_max_total', 14)
-    # Normaliser les sous-scores
     for key, max_val in max_scores.items():
         val = sous_scores.get(key, 0)
         try:
@@ -1530,13 +1654,11 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         if val < 0:
             val = 0
         sous_scores[key] = val
-    # ✅ NOUVEAU : Appliquer la cohérence des scores
     points_forts_raw = analyse.get('points_forts', [])
     flags_elim_raw = analyse.get('flags_eliminatoires', [])
     sous_scores, coherence_applied = enforce_score_consistency(
         sous_scores, points_forts_raw, flags_elim_raw, grille, poste
     )
-    # Recalculer le score total APRÈS cohérence
     score_total = 0
     for key, max_val in max_scores.items():
         score_total += sous_scores.get(key, 0)
@@ -1599,7 +1721,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'anglais_niveau': anglais_niveau,
             'nb_eliminatoires': len(flags_elim),
             'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v14.3-coherence-fix',
+            'grille_version': 'v14.4-gemini-multi-provider',
             'moteur': 'IA_100%',
             'model_used': used_model,
             'coherence_applied': coherence_applied
@@ -1621,6 +1743,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         }
     }
     return result
+
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
         if not force and not is_poste_actif(poste):
@@ -1682,7 +1805,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_status": "error"
                 }).eq('token', token).execute()
             return
-        # ✅ SAUVEGARDER LE STATUT 'analyzing' AVANT L'APPEL IA
         if supabase:
             try:
                 supabase.table('candidats').update({
@@ -1741,8 +1863,9 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 }).eq('token', token).execute()
             except:
                 pass
+
 # =====================================================================
-# FONCTIONS DE GÉNÉRATION DE RAPPORTS
+# FONCTIONS DE GÉNÉRATION DE RAPPORTS (Excel, CSV, PDF, Word)
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
@@ -1970,6 +2093,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         import traceback
         traceback.print_exc()
         return None
+
 def generate_csv_report_enhanced(candidats, poste_filter=""):
     sorted_candidats = sort_candidats(candidats)
     output = io.StringIO()
@@ -1999,6 +2123,7 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
             statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif
         ])
     return output.getvalue()
+
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
     if not REPORTLAB_AVAILABLE:
         return None
@@ -2093,6 +2218,7 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation PDF: {e}")
         return None
+
 def generate_word_report_enhanced(candidats, poste_filter=""):
     if not DOCX_AVAILABLE:
         return None
@@ -2163,21 +2289,25 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation Word: {e}")
         return None
+
 # =====================================================================
 # ROUTES API
 # =====================================================================
 @app.route('/api/postes', methods=['GET'])
 def get_postes():
     return jsonify({"postes": POSTES, "postes_actifs": POSTES_ACTIFS, "postes_clotures": POSTES_CLOTURES}), 200
+
 @app.route('/api/postes/actifs', methods=['GET'])
 def get_postes_actifs():
     return jsonify(POSTES_ACTIFS), 200
+
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
     g = GRILLE.get(poste)
     if not g:
         return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
     return jsonify(g), 200
+
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 def login():
     if request.method == 'OPTIONS':
@@ -2203,7 +2333,7 @@ def login():
         except Exception as e:
             logger.error(f"Erreur login: {e}")
     return jsonify({'error': 'Identifiants incorrects'}), 401
-# ✅ ROUTE SÉCURISÉE AVEC X-API-KEY
+
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
     try:
@@ -2312,6 +2442,7 @@ L'equipe RecrutBank"""
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/candidats/statut/<token>', methods=['GET'])
 def get_statut(token):
     if supabase:
@@ -2321,6 +2452,7 @@ def get_statut(token):
             hidden = {'cv_filename', 'lettre_filename', 'attestation_filenames', 'checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown'}
             return jsonify({k: v for k, v in data.items() if k not in hidden}), 200
     return jsonify({'error': 'Candidature introuvable'}), 404
+
 @app.route('/api/recruteur/stats', methods=['GET'])
 @jwt_required()
 def get_stats():
@@ -2340,6 +2472,7 @@ def get_stats():
         counts[p] = counts.get(p, 0) + 1
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
     return jsonify(stats), 200
+
 @app.route('/api/recruteur/postes/stats', methods=['GET'])
 @jwt_required()
 def get_postes_stats():
@@ -2374,6 +2507,7 @@ def get_postes_stats():
             'eligible_reanalyse': False
         }
     }), 200
+
 @app.route('/api/recruteur/candidats', methods=['GET'])
 @jwt_required()
 def list_candidats():
@@ -2413,6 +2547,7 @@ def list_candidats():
         result.append(c)
     result = sort_candidats(result)
     return jsonify(result), 200
+
 @app.route('/api/recruteur/candidats/<token>', methods=['GET'])
 @jwt_required()
 def get_candidat_detail(token):
@@ -2435,6 +2570,7 @@ def get_candidat_detail(token):
             except Exception:
                 pass
     return jsonify(data), 200
+
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
 @jwt_required()
 def update_candidat(token):
@@ -2462,6 +2598,7 @@ def update_candidat(token):
         update_data["decision"] = "Entretien - Decision du recruteur"
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
+
 @app.route('/api/recruteur/candidats/<token>/analyze', methods=['POST'])
 @jwt_required()
 def trigger_analyze(token):
@@ -2494,6 +2631,7 @@ def trigger_analyze(token):
         'token': token,
         'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
     }), 202
+
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
 @jwt_required()
 def get_reanalyze_status():
@@ -2504,7 +2642,6 @@ def get_reanalyze_status():
         keys = response.data if response.data else []
         active_candidates = [d for d in keys if d.get('poste') in POSTES_ACTIFS]
         total = len(active_candidates)
-        # ✅ 'analyzing' ajouté dans le monitoring
         status_counts = {'pending': 0, 'reanalyzing': 0, 'analyzing': 0, 'completed': 0, 'error': 0, 'skipped_closed_post': 0, 'closed_post_no_analysis': 0, 'reanalyzing_auto': 0}
         in_progress = False
         for data in active_candidates:
@@ -2525,6 +2662,7 @@ def get_reanalyze_status():
     except Exception as e:
         logger.error(f"Erreur reanalyze-status: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-one/<token>', methods=['POST'])
 @jwt_required()
 def reanalyze_one_candidate(token):
@@ -2557,6 +2695,7 @@ def reanalyze_one_candidate(token):
     except Exception as e:
         logger.error(f"Erreur reanalyze-one: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-all', methods=['POST'])
 @jwt_required()
 def reanalyze_all_candidates():
@@ -2628,6 +2767,7 @@ def reanalyze_all_candidates():
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
 @jwt_required()
 def reanalyze_by_poste(poste):
@@ -2703,6 +2843,7 @@ def reanalyze_by_poste(poste):
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/cleanup-closed', methods=['POST'])
 @jwt_required()
 def cleanup_closed_statuses():
@@ -2719,9 +2860,7 @@ def cleanup_closed_statuses():
         'fixed': fixed,
         'postes_concernes': POSTES_CLOTURES
     }), 200
-# =====================================================================
-# TELECHARGEMENT DES FICHIERS UPLOADÉS
-# =====================================================================
+
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
 def download_upload(filename):
     if not supabase:
@@ -2749,6 +2888,7 @@ def download_upload(filename):
     except Exception as e:
         logger.error(f"Erreur telechargement upload {filename}: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/export/<fmt>', methods=['GET'])
 @jwt_required()
 def export_candidates(fmt):
@@ -2828,6 +2968,7 @@ def export_candidates(fmt):
         traceback.print_exc()
         logger.error(f"Erreur export: {e}")
         return jsonify({'error': str(e)}), 500
+
 # =====================================================================
 # TELECHARGEMENT DES DOSSIERS EN ZIP
 # =====================================================================
@@ -2843,6 +2984,7 @@ def _cleanup_zip_jobs():
             except Exception:
                 pass
             del _ZIP_JOBS[job_id]
+
 def _build_zip_job(job_id, candidats, poste_filter):
     try:
         with _ZIP_JOBS_LOCK:
@@ -2895,6 +3037,7 @@ def _build_zip_job(job_id, candidats, poste_filter):
         with _ZIP_JOBS_LOCK:
             _ZIP_JOBS[job_id]['status'] = 'error'
             _ZIP_JOBS[job_id]['error'] = str(e)
+
 @app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
 @jwt_required()
 def start_zip_dossiers():
@@ -2944,6 +3087,7 @@ def start_zip_dossiers():
     except Exception as e:
         logger.error(f"Erreur start ZIP: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
 @jwt_required()
 def get_zip_status(job_id):
@@ -2957,6 +3101,7 @@ def get_zip_status(job_id):
             'total': job.get('total', 0),
             'error': job.get('error', None)
         }), 200
+
 @app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
 @jwt_required()
 def download_zip_dossiers(job_id):
@@ -2986,6 +3131,7 @@ def download_zip_dossiers(job_id):
             as_attachment=True,
             download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
         )
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=False)
