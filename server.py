@@ -36,7 +36,7 @@ try:
     logger.info("✅ OCR (pytesseract + pdf2image) disponible pour les PDF scannés")
 except ImportError:
     OCR_AVAILABLE = False
-    logger.warning("⚠️ OCR non disponible. Installez pytesseract, pdf2image et tesseract-ocr sur le système.")
+    logger.warning("⚠️ OCR non disponible.")
 try:
     from docx import Document
     DOCX_AVAILABLE = True
@@ -100,43 +100,35 @@ _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 # =====================================================================
-# ✅ CONFIGURATION DES MODELES IA (v14.0 - TESTÉS DÉCEMBRE 2026)
-# 4 modèles gratuits VALIDÉS par test terminal (429 = modèle existe)
+# ✅ CONFIGURATION DES MODELES IA (v14.2 - TESTÉS DÉCEMBRE 2026)
+# 3 modèles gratuits VALIDÉS par test terminal
 # =====================================================================
 OPENROUTER_MODELS = [
-    # --- TIER 1 : Nemotron 3 Ultra (gratuit, 1M ctx, le plus puissant) ---
+    # TIER 1 : Nemotron 3 Ultra (gratuit, 1M ctx, le plus puissant)
     {
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         "priority": 1,
         "supports_reasoning": False,
     },
-    # --- TIER 2 : Nemotron 3.5 Lightning (gratuit, 1M ctx, très rapide) ---
+    # TIER 2 : Gemma 4 26B (gratuit, 262K ctx, excellent en français)
     {
-        "name": "Nemotron 3.5 Lightning",
-        "model": os.getenv("IA_MODEL_2", "nvidia/nemotron-3.5-lightning:free"),
+        "name": "Gemma 4 26B",
+        "model": os.getenv("IA_MODEL_2", "google/gemma-4-26b-a4b-it:free"),
         "priority": 2,
         "supports_reasoning": False,
     },
-    # --- TIER 3 : Gemma 4 26B (gratuit, 262K ctx, excellent en français) ---
-    {
-        "name": "Gemma 4 26B",
-        "model": os.getenv("IA_MODEL_3", "google/gemma-4-26b-a4b-it:free"),
-        "priority": 3,
-        "supports_reasoning": False,
-    },
-    # --- TIER 4 : OpenRouter Free Router (filet de sécurité) ---
+    # TIER 3 : OpenRouter Free Router (filet de sécurité)
     {
         "name": "OpenRouter Free Router",
-        "model": os.getenv("IA_MODEL_4", "openrouter/free"),
-        "priority": 4,
+        "model": os.getenv("IA_MODEL_3", "openrouter/free"),
+        "priority": 3,
         "supports_reasoning": False,
     },
 ]
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "5"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
-
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
@@ -163,7 +155,7 @@ def initialize_ia_clients():
                     logger.info(f"✅ {model_config['name']} ({model_config['model']}) initialise avec succes")
             except Exception as e:
                 error_str = str(e)
-                # ✅ Accepter les modèles même en rate limit (429) pour les utiliser plus tard avec retry
+                # ✅ Accepter les modèles même en rate limit (429)
                 if "429" in error_str or "rate limit" in error_str.lower():
                     client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=IA_MODEL_TIMEOUT)
                     ACTIVE_MODELS.append({
@@ -213,12 +205,10 @@ def initialize_ia_clients():
     else:
         IA_ANALYSE_ACTIVE = False
         logger.warning("⚠️ AUCUN MODELE IA DISPONIBLE")
-
 initialize_ia_clients()
-
 # =====================================================================
 # ✅ KEEP-ALIVE INTERNE (empêche la mise en veille Render Free)
-# Ping vers l'URL publique toutes les 30s => trafic entrant permanent
+# Ping vers l'URL publique toutes les 30s
 # =====================================================================
 def _keep_alive_loop():
     import requests as _rq
@@ -233,16 +223,14 @@ def _keep_alive_loop():
             logger.debug(f"Keep-alive OK ({r.status_code})")
         except Exception as e:
             logger.debug(f"Keep-alive échec: {e}")
-        # ✅ 30s au lieu de 60s pour éviter les restarts Render
-        time.sleep(30)
-
+        time.sleep(30)  # ✅ 30s au lieu de 60s
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
-
-_ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "3")))
+# ✅ CONCURRENCE LIMITÉE pour éviter l'OOM
+_ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))  # ✅ 1 au lieu de 5
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
-DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "15"))
+DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))  # ✅ 3 au lieu de 15
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
 _ZIP_JOBS = {}
 _ZIP_JOBS_LOCK = threading.Lock()
@@ -268,7 +256,6 @@ CORS(app, resources={
 })
 @app.after_request
 def after_request(response):
-    # ✅ X-API-KEY dans les headers autorisés
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,X-API-KEY')
     response.headers.add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS,PUT,DELETE')
     response.headers.add('Access-Control-Max-Age', '600')
@@ -281,18 +268,18 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v14.0-stable',
+        'version': 'v14.2-anti-oom',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
             'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': '100% IA avec fallback multi-modeles gratuits + OCR',
+            'analysis_method': '100% IA avec fallback multi-modeles gratuits + OCR mémoire-safe',
             'keep_alive': True,
             'resume_interrupted': True,
             'scoring_max': 14,
             'postes_actifs': POSTES_ACTIFS,
             'postes_clotures': POSTES_CLOTURES,
-            'version': 'v14.0-stable'
+            'version': 'v14.2-anti-oom'
         }
     }), 200
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
@@ -425,15 +412,15 @@ MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
 # =====================================================================
-# ✅ EXTRACTION DE TEXTE AMÉLIORÉE AVEC SUPPORT OCR (PDF SCANNÉS)
-# Corrections : 150 DPI au lieu de 300, max 5 pages, GC après OCR
+# ✅ EXTRACTION DE TEXTE MÉMOIRE-SAFE (Anti-OOM)
+# Corrections : 100 DPI, max 3 pages, grayscale, libération mémoire
 # =====================================================================
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
         logger.warning(f"PDF trop volumineux: {filename}")
         return ""
     text = ""
-    # 1. Essayer d'abord l'extraction native (rapide)
+    # 1. Extraction native (rapide, peu de mémoire)
     if PDFPLUMBER_AVAILABLE:
         try:
             with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
@@ -454,19 +441,37 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
-    # 2. ✅ FALLBACK OCR : Si peu de texte trouvé, le PDF est probablement scanné
+    # 2. ✅ OCR MÉMOIRE-SAFE : page par page, grayscale, 100 DPI, max 3 pages
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
-            logger.info(f"🔍 PDF semble scanné, activation de l'OCR pour {filename}")
-            # ✅ CORRECTION 1 : 150 DPI au lieu de 300 (4x moins de RAM)
-            images = convert_from_bytes(file_bytes, dpi=150)
+            logger.info(f"🔍 PDF scanné détecté, OCR mémoire-safe pour {filename}")
+            # Compter les pages sans les charger en mémoire
+            try:
+                import pdf2image
+                page_count = pdf2image.pdfinfo_from_bytes(file_bytes)["Pages"]
+            except Exception:
+                page_count = 1
+            total_pages = min(page_count, 3)  # ✅ MAX 3 PAGES
             ocr_text = ""
-            # ✅ CORRECTION 2 : Limiter à 5 pages max pour éviter OOM
-            total_images = min(len(images), 5)
-            for i, img in enumerate(images[:total_images]):
+            for i in range(total_pages):
+                img = None
                 try:
+                    # ✅ Convertir UNE SEULE page à la fois
+                    images = convert_from_bytes(
+                        file_bytes,
+                        dpi=100,               # ✅ 100 DPI (suffisant pour texte imprimé)
+                        first_page=i + 1,
+                        last_page=i + 1,
+                        output_type='pil'
+                    )
+                    if not images:
+                        continue
+                    img = images[0]
+                    # ✅ Convertir en grayscale = 3x moins de mémoire
+                    if img.mode != 'L':
+                        img = img.convert('L')
                     page_text = pytesseract.image_to_string(img, lang='fra')
-                    if page_text.strip():
+                    if page_text and page_text.strip():
                         ocr_text += normalize_spaces(page_text) + "\n"
                     if len(ocr_text) > MAX_TEXT_SIZE:
                         ocr_text = ocr_text[:MAX_TEXT_SIZE]
@@ -474,14 +479,19 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 except Exception as e:
                     logger.warning(f"OCR page {i} erreur: {e}")
                     continue
+                finally:
+                    # ✅ LIBÉRER LA MÉMOIRE IMMÉDIATEMENT
+                    del images
+                    if img is not None:
+                        del img
+                    gc.collect()
             if ocr_text.strip() and len(ocr_text.strip()) > 50:
                 logger.info(f"✅ OCR réussi pour {filename}: {len(ocr_text.strip())} caracteres")
-                # ✅ CORRECTION 4 : Libérer la mémoire après OCR
-                del images
-                gc.collect()
                 return normalize_unicode(ocr_text.strip())
         except Exception as e:
             logger.warning(f"⚠️ Echec de l'OCR pour {filename}: {e}")
+        finally:
+            gc.collect()
     # 3. Dernier recours : PyPDF2
     if len(text.strip()) < 50 and PYPDF2_AVAILABLE:
         try:
@@ -807,535 +817,155 @@ GRILLE = {
     }
 }
 GRILLE["Responsable Administration de Credit"] = {
-    "eliminatoire": [
-        "Aucune experience en administration de credit ou dans un service credit",
-        "Niveau de diplome inferieur a Bac +3",
-        "Moins de 3 ans d'experience dans le secteur bancaire",
-        "Aucune connaissance des processus de montage et d'instruction de credit"
-    ],
-    "a_verifier": [
-        "A instruit des dossiers de credit en respectant les procedures",
-        "A assure la mise en place et le suivi des garanties",
-        "A travaille avec un Core Banking (FLEXCUBE, T24)",
-        "A participe a l'elaboration des rapports de suivi de portefeuille",
-        "A une connaissance de la reglementation bancaire (COBAC)"
-    ],
-    "signaux_forts": [
-        "Experience dans un service Administration de Credit",
-        "Maitrise des outils de gestion de credit",
-        "Connaissance des processus de recouvrement",
-        "Certification en gestion de credit ou analyse financiere"
-    ],
-    "points_attention": [
-        "Profil sans experience bancaire",
-        "Experience uniquement en recouvrement sans instruction de credit",
-        "CV sans precision sur le type de credits traites"
-    ],
-    "scores_max": {
-        "experience_credit": 3,
-        "management": 1,
-        "risque_credit": 3,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"],
+    "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"],
+    "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"],
+    "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"],
+    "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "seuils": {"prioritaire": 10, "potentiel": 7},
     "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
 GRILLE["Analyste Credit CCB"] = {
-    "eliminatoire": [
-        "Aucune experience en analyse de credit ou dans une banque",
-        "Niveau de diplome inferieur a Bac +3",
-        "Aucune connaissance de l'analyse financiere d'entreprises"
-    ],
-    "a_verifier": [
-        "A realise des analyses financieres de dossiers de credit",
-        "A produit des rapports d'analyse et des recommandations",
-        "A travaille avec des outils d'analyse de credit",
-        "A une connaissance des normes IFRS et de la reglementation"
-    ],
-    "signaux_forts": [
-        "Experience en analyse de risque de credit",
-        "Certification en analyse financiere",
-        "Maitrise des ratios financiers et de l'analyse de bilan",
-        "Connaissance du secteur SME/PME"
-    ],
-    "points_attention": [
-        "Profil sans experience en analyse credit",
-        "Experience uniquement en back-office sans analyse",
-        "CV sans mention des methodes d'analyse utilisees"
-    ],
-    "scores_max": {
-        "experience_credit": 3,
-        "management": 0,
-        "risque_credit": 3,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"],
+    "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"],
+    "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"],
+    "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"],
+    "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
 GRILLE["Archiviste (Administration Credit)"] = {
-    "eliminatoire": [
-        "Aucune experience en archivage ou gestion documentaire",
-        "Niveau de diplome inferieur a Bac +2"
-    ],
-    "a_verifier": [
-        "A experience en gestion de dossiers physiques et electroniques",
-        "Maitrise des outils de GED (Gestion Electronique de Documents)",
-        "Connaissance des procedures de classification et d'archivage",
-        "Experience dans le secteur bancaire ou financier"
-    ],
-    "signaux_forts": [
-        "Certification en archivage ou GED",
-        "Experience dans un service bancaire",
-        "Connaissance des normes d'archivage (ISO)",
-        "Maitrise de l'outil informatique"
-    ],
-    "points_attention": [
-        "Experience uniquement en saisie sans gestion d'archives",
-        "CV sans mention des outils utilises",
-        "Parcours sans progression"
-    ],
-    "scores_max": {
-        "experience_archivage": 3,
-        "management": 0,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"],
+    "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"],
+    "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"],
+    "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"],
+    "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "seuils": {"prioritaire": 6, "potentiel": 4},
     "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
 GRILLE["Senior Finance Officer"] = {
-    "eliminatoire": [
-        "Aucune experience en finance d'entreprise ou reporting financier",
-        "Niveau de diplome inferieur a Bac +4",
-        "Moins de 5 ans d'experience en finance"
-    ],
-    "a_verifier": [
-        "A produit des rapports financiers periodiques",
-        "A participe a l'elaboration des budgets",
-        "A assure le suivi de la tresorerie",
-        "A travaille avec des outils de gestion financiere (SAP, Oracle)",
-        "A une experience en controle de gestion"
-    ],
-    "signaux_forts": [
-        "Certification en finance (CFA, CPA)",
-        "Experience en banque ou institution financiere",
-        "Maitrise des normes IFRS",
-        "Experience en audit ou controle interne"
-    ],
-    "points_attention": [
-        "Profil sans experience bancaire",
-        "Experience uniquement en comptabilite sans reporting",
-        "CV sans mention des outils et methodes"
-    ],
-    "scores_max": {
-        "experience_finance": 3,
-        "management": 2,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"],
+    "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"],
+    "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque ou institution financiere", "Maitrise des normes IFRS", "Experience en audit ou controle interne"],
+    "points_attention": ["Profil sans experience bancaire", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"],
+    "scores_max": {"experience_finance": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
 GRILLE["Market Risk Officer"] = {
-    "eliminatoire": [
-        "Aucune experience en gestion des risques de marche",
-        "Niveau de diplome inferieur a Bac +4",
-        "Aucune connaissance des produits financiers et des risques associes"
-    ],
-    "a_verifier": [
-        "A evalue les risques de marche (taux, change, actions)",
-        "A produit des rapports de risque (VaR, stress tests)",
-        "A travaille avec des outils de risque (Murex, RiskMetrics)",
-        "A une connaissance des normes Bâle III"
-    ],
-    "signaux_forts": [
-        "Certification PRM (Professional Risk Manager)",
-        "Experience en banque d'investissement",
-        "Maitrise des modeles de risque avances",
-        "Connaissance de la reglementation COBAC"
-    ],
-    "points_attention": [
-        "Profil sans experience en risque de marche",
-        "Experience uniquement en risque de credit",
-        "CV sans mention des outils et methodes"
-    ],
+    "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"],
+    "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"],
+    "signaux_forts": ["Certification PRM (Professional Risk Manager)", "Experience en banque d'investissement", "Maitrise des modeles de risque avances", "Connaissance de la reglementation COBAC"],
+    "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des outils et methodes"],
     "seuils": {"prioritaire": 7, "potentiel": 5},
-    "scores_max": {
-        "experience_risque": 3,
-        "management": 1,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_risque": 3, "management": 1, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
 GRILLE["IT Reseau & Infrastructure"] = {
-    "eliminatoire": [
-        "Aucune experience en administration reseau ou infrastructure IT",
-        "Niveau de diplome inferieur a Bac +3",
-        "Aucune certification IT reconnue"
-    ],
-    "a_verifier": [
-        "A administre des reseaux (Cisco, Juniper)",
-        "A gere des infrastructures serveurs (Windows, Linux)",
-        "A assure la securite des reseaux",
-        "A experience en virtualisation (VMware, Hyper-V)",
-        "A travaille dans le secteur bancaire ou financier"
-    ],
-    "signaux_forts": [
-        "Certifications Cisco (CCNA, CCNP)",
-        "Certifications Microsoft",
-        "Experience en Cybersecurite",
-        "Connaissance des normes de securite bancaire"
-    ],
-    "points_attention": [
-        "Profil sans certification",
-        "Experience uniquement en support sans administration",
-        "CV sans mention des technologies maitrisees"
-    ],
+    "eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"],
+    "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"],
+    "signaux_forts": ["Certifications Cisco (CCNA, CCNP)", "Certifications Microsoft", "Experience en Cybersecurite", "Connaissance des normes de securite bancaire"],
+    "points_attention": ["Profil sans certification", "Experience uniquement en support sans administration", "CV sans mention des technologies maitrisees"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_it": 3,
-        "management": 2,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_it": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
 GRILLE["Auditeur interne"] = {
-    "eliminatoire": [
-        "Aucune experience en audit interne ou externe",
-        "Niveau de diplome inferieur a Bac +4",
-        "Aucune certification en audit"
-    ],
-    "a_verifier": [
-        "A realise des missions d'audit",
-        "A produit des rapports d'audit avec recommandations",
-        "A une connaissance des normes d'audit",
-        "A travaille dans le secteur bancaire",
-        "A une connaissance de la reglementation"
-    ],
-    "signaux_forts": [
-        "Certification CIA (Certified Internal Auditor)",
-        "Experience en banque",
-        "Connaissance des normes internationales d'audit",
-        "Experience en audit des risques operationnels"
-    ],
-    "points_attention": [
-        "Profil sans experience en audit",
-        "Experience uniquement en comptabilite sans audit",
-        "CV sans mention des missions d'audit"
-    ],
+    "eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"],
+    "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"],
+    "signaux_forts": ["Certification CIA (Certified Internal Auditor)", "Experience en banque", "Connaissance des normes internationales d'audit", "Experience en audit des risques operationnels"],
+    "points_attention": ["Profil sans experience en audit", "Experience uniquement en comptabilite sans audit", "CV sans mention des missions d'audit"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_audit": 3,
-        "management": 2,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_audit": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
 GRILLE["Chef service controle des engagements"] = {
-    "eliminatoire": [
-        "Aucune experience en controle des engagements ou risque de credit",
-        "Niveau de diplome inferieur a Bac +4",
-        "Moins de 5 ans d'experience dans le secteur bancaire"
-    ],
-    "a_verifier": [
-        "A supervise des activites de controle des engagements",
-        "A assure le suivi du portefeuille de credits",
-        "A produit des rapports de controle et de conformite",
-        "A une connaissance de la reglementation bancaire",
-        "A encadre une equipe"
-    ],
-    "signaux_forts": [
-        "Experience en management d'equipe",
-        "Connaissance des normes COBAC",
-        "Certification en risque de credit",
-        "Experience dans une banque internationale"
-    ],
-    "points_attention": [
-        "Profil sans experience en controle",
-        "Experience uniquement en analyse sans controle",
-        "CV sans mention des indicateurs de suivi"
-    ],
+    "eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"],
+    "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"],
+    "signaux_forts": ["Experience en management d'equipe", "Connaissance des normes COBAC", "Certification en risque de credit", "Experience dans une banque internationale"],
+    "points_attention": ["Profil sans experience en controle", "Experience uniquement en analyse sans controle", "CV sans mention des indicateurs de suivi"],
     "seuils": {"prioritaire": 10, "potentiel": 7},
-    "scores_max": {
-        "experience_credit": 3,
-        "management": 3,
-        "risque_credit": 3,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_credit": 3, "management": 3, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
 GRILLE["Chef service IT (maintenance/support)"] = {
-    "eliminatoire": [
-        "Aucune experience en maintenance IT ou support",
-        "Niveau de diplome inferieur a Bac +3",
-        "Aucune experience en management d'equipe"
-    ],
-    "a_verifier": [
-        "A supervise une equipe de maintenance IT",
-        "A assure la gestion des incidents et des demandes",
-        "A mis en place des procedures de maintenance",
-        "A travaille avec des outils de ticketing",
-        "A une connaissance des normes ITIL"
-    ],
-    "signaux_forts": [
-        "Certification ITIL",
-        "Experience en banque",
-        "Connaissance des systemes bancaires (Core Banking)",
-        "Management d'equipe IT"
-    ],
-    "points_attention": [
-        "Profil sans experience en management",
-        "Experience uniquement en developpement sans maintenance",
-        "CV sans mention des outils de gestion"
-    ],
+    "eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"],
+    "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"],
+    "signaux_forts": ["Certification ITIL", "Experience en banque", "Connaissance des systemes bancaires (Core Banking)", "Management d'equipe IT"],
+    "points_attention": ["Profil sans experience en management", "Experience uniquement en developpement sans maintenance", "CV sans mention des outils de gestion"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_it": 3,
-        "management": 3,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_it": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
 GRILLE["Chef service finance"] = {
-    "eliminatoire": [
-        "Aucune experience en finance ou comptabilite",
-        "Niveau de diplome inferieur a Bac +4",
-        "Moins de 5 ans d'experience en finance",
-        "Aucune experience en management"
-    ],
-    "a_verifier": [
-        "A supervise les activites financieres",
-        "A produit des rapports financiers",
-        "A assure le reporting a la direction",
-        "A participe a l'elaboration des budgets",
-        "A une connaissance de la reglementation bancaire"
-    ],
-    "signaux_forts": [
-        "Certification en finance (CFA, CPA)",
-        "Experience en banque",
-        "Maitrise des normes IFRS",
-        "Connaissance des Core Banking",
-        "Management d'equipe financiere"
-    ],
-    "points_attention": [
-        "Profil sans experience en management",
-        "Experience uniquement en comptabilite sans reporting",
-        "CV sans mention des outils et methodes"
-    ],
+    "eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"],
+    "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"],
+    "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque", "Maitrise des normes IFRS", "Connaissance des Core Banking", "Management d'equipe financiere"],
+    "points_attention": ["Profil sans experience en management", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_finance": 3,
-        "management": 3,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_finance": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
 GRILLE["Chef service risques de marche"] = {
-    "eliminatoire": [
-        "Aucune experience en gestion des risques de marche",
-        "Niveau de diplome inferieur a Bac +4",
-        "Moins de 5 ans d'experience dans le secteur bancaire",
-        "Aucune experience en management"
-    ],
-    "a_verifier": [
-        "A supervise les activites de gestion des risques de marche",
-        "A produit des rapports de risque (VaR, stress tests)",
-        "A assure le reporting reglementaire",
-        "A une connaissance des normes Bâle III",
-        "A encadre une equipe"
-    ],
-    "signaux_forts": [
-        "Certification PRM ou FRM",
-        "Experience en banque d'investissement",
-        "Connaissance de la reglementation COBAC",
-        "Management d'equipe risque",
-        "Experience en modelisation financiere"
-    ],
-    "points_attention": [
-        "Profil sans experience en risque de marche",
-        "Experience uniquement en risque de credit",
-        "CV sans mention des methodes de calcul"
-    ],
+    "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
+    "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"],
+    "signaux_forts": ["Certification PRM ou FRM", "Experience en banque d'investissement", "Connaissance de la reglementation COBAC", "Management d'equipe risque", "Experience en modelisation financiere"],
+    "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_risque": 3,
-        "management": 3,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
 GRILLE["Chef service reporting reglementaire"] = {
-    "eliminatoire": [
-        "Aucune experience en reporting reglementaire bancaire",
-        "Niveau de diplome inferieur a Bac +4",
-        "Moins de 5 ans d'experience dans le secteur bancaire",
-        "Aucune experience en management"
-    ],
-    "a_verifier": [
-        "A supervise la production de reportings reglementaires",
-        "A assure la conformite aux normes COBAC/BEAC",
-        "A produit des rapports pour les autorites de tutelle",
-        "A une connaissance des normes prudentielles",
-        "A encadre une equipe"
-    ],
-    "signaux_forts": [
-        "Connaissance approfondie de la reglementation COBAC",
-        "Experience en banque",
-        "Certification en conformite bancaire",
-        "Management d'equipe reporting",
-        "Maitrise des outils de reporting"
-    ],
-    "points_attention": [
-        "Profil sans experience en reporting reglementaire",
-        "Experience uniquement en reporting interne",
-        "CV sans mention des normes et reglementations"
-    ],
+    "eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
+    "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"],
+    "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"],
+    "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_reporting": 3,
-        "management": 3,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
 GRILLE["Chef de Section Compensation"] = {
-    "eliminatoire": [
-        "Aucune experience en compensation ou operations bancaires",
-        "Niveau de diplome inferieur a Bac +3",
-        "Aucune experience en management"
-    ],
-    "a_verifier": [
-        "A supervise les activites de compensation",
-        "A assure la reconciliation des operations",
-        "A travaille avec un Core Banking",
-        "A une connaissance des procedures bancaires",
-        "A encadre une equipe"
-    ],
-    "signaux_forts": [
-        "Experience en banque",
-        "Connaissance des systemes de compensation",
-        "Management d'equipe operations",
-        "Maitrise des outils bancaires"
-    ],
-    "points_attention": [
-        "Profil sans experience en management",
-        "Experience uniquement en back-office sans supervision",
-        "CV sans mention des systemes utilises"
-    ],
+    "eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"],
+    "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"],
+    "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"],
+    "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_operations": 3,
-        "management": 3,
-        "risque_credit": 0,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
 GRILLE["Charge(e) d'Administration de Credit"] = {
-    "eliminatoire": [
-        "Aucune experience en administration de credit",
-        "Niveau de diplome inferieur a Bac +3"
-    ],
-    "a_verifier": [
-        "A instruit des dossiers de credit",
-        "A assure le suivi administratif des dossiers",
-        "A travaille avec un Core Banking",
-        "A une connaissance des procedures de credit",
-        "A assure le suivi des garanties"
-    ],
-    "signaux_forts": [
-        "Experience dans un service credit bancaire",
-        "Connaissance des processus de credit",
-        "Maitrise des outils de gestion de credit",
-        "Autonomie et rigueur demontrees"
-    ],
-    "points_attention": [
-        "Profil sans experience bancaire",
-        "Experience uniquement en recouvrement",
-        "CV sans precision sur les types de credits traites"
-    ],
+    "eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"],
+    "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"],
+    "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"],
+    "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {
-        "experience_credit": 3,
-        "management": 0,
-        "risque_credit": 2,
-        "cross_selling": 0,
-        "coherence_parcours": 2,
-        "qualite_cv": 1,
-        "certification": 1
-    },
+    "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [],
     "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
@@ -1376,7 +1006,6 @@ def sync_postes_to_memory():
         logger.error(f"⚠️ Erreur sync_postes_to_memory: {e} - utilisation des listes en dur")
         return False
 sync_postes_to_memory()
-
 # =====================================================================
 # ✅ REPRENDRE LES ANALYSES INTERROMPUES (après restart Render)
 # =====================================================================
@@ -1438,10 +1067,8 @@ def resume_interrupted_analyses():
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"❌ Erreur resume_interrupted_analyses: {e}")
-
 # Lancer la reprise après le démarrage complet
 threading.Timer(15, resume_interrupted_analyses).start()
-
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
 # =====================================================================
@@ -1898,7 +1525,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'anglais_niveau': anglais_niveau,
             'nb_eliminatoires': len(flags_elim),
             'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v14.0-stable',
+            'grille_version': 'v14.2-anti-oom',
             'moteur': 'IA_100%',
             'model_used': used_model
         },
@@ -1980,7 +1607,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 }).eq('token', token).execute()
             return
         # ✅ SAUVEGARDER LE STATUT 'analyzing' AVANT L'APPEL IA
-        # Permet la reprise automatique après un restart du serveur
         if supabase:
             try:
                 supabase.table('candidats').update({
