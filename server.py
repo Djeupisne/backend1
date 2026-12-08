@@ -384,7 +384,7 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
         supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
             blob_name,
             file_bytes,
-            {"content-type": content_type or "application/octet-stream", "upsert": "true"}
+            {"content-type": content_type or "application/octet-stream", "upsert": "false"}
         )
         return blob_name
     except Exception as e:
