@@ -1,15 +1,17 @@
 from flask import Flask, request, jsonify, send_file, redirect
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
-import os, hashlib, datetime, uuid, json, re, threading, io, csv, unicodedata, zipfile, time, gc, random, tempfile
+import os, hashlib, datetime, uuid, json, re, threading, io, csv, unicodedata, zipfile, time, gc, random, tempfile, mimetypes
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
 import logging
+
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('pdfminer').setLevel(logging.WARNING)
 logging.getLogger('pdfplumber').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -165,7 +167,6 @@ def initialize_ia_clients():
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
-            # Test avec le modèle Gemini 3.5 Flash
             resp = client.models.generate_content(
                 model="gemini-3.5-flash",
                 contents="Test"
@@ -376,15 +377,38 @@ app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
+# =====================================================================
+# ✅ UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME
+# =====================================================================
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
         return None
     try:
         file_bytes = file_obj.read()
+        
+        # ✅ DÉTECTION FIABLE DU TYPE MIME (3 niveaux de fallback)
+        if not content_type or content_type == "application/octet-stream":
+            # Niveau 1 : deviner via le module mimetypes (stdlib Python)
+            guessed, _ = mimetypes.guess_type(blob_name)
+            if guessed:
+                content_type = guessed
+            else:
+                # Niveau 2 : dictionnaire manuel de secours
+                ext = blob_name.rsplit('.', 1)[-1].lower() if '.' in blob_name else ''
+                mime_map = {
+                    'pdf': 'application/pdf',
+                    'doc': 'application/msword',
+                    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'txt': 'text/plain'
+                }
+                content_type = mime_map.get(ext, 'application/octet-stream')
+        
+        logger.info(f"📤 Upload {blob_name} avec MIME: {content_type}")
+        
         supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
             blob_name,
             file_bytes,
-            {"content-type": content_type or "application/octet-stream", "upsert": "false"}
+            {"content-type": content_type, "upsert": "false"}
         )
         return blob_name
     except Exception as e:
@@ -522,10 +546,11 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     except Exception as e:
                         logger.warning(f"pdfplumber page {i} erreur: {e}")
                         continue
-            if text.strip() and len(text.strip()) > 50:
-                return normalize_unicode(text.strip())
+                if text.strip() and len(text.strip()) > 50:
+                    return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
+
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
             logger.info(f"🔍 PDF scanné détecté, OCR mémoire-safe pour {filename}")
@@ -579,6 +604,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
             logger.warning(f"⚠️ Echec de l'OCR pour {filename}: {e}")
         finally:
             gc.collect()
+
     if len(text.strip()) < 50 and PYPDF2_AVAILABLE:
         try:
             reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
@@ -626,36 +652,36 @@ def extract_text_from_docx_robust(file_bytes):
             return normalize_unicode(result)
     except Exception as e:
         logger.warning(f"DOCX extraction avec python-docx echouee: {e}")
-        try:
-            import struct
-            text = ""
-            for i in range(0, len(file_bytes), 2):
-                if i + 1 < len(file_bytes):
-                    try:
-                        char = struct.unpack('<H', file_bytes[i:i+2])[0]
-                        if 32 <= char <= 126 or char in [10, 13]:
-                            text += chr(char)
-                        else:
-                            text += ' '
-                    except:
-                        text += ' '
-            text = re.sub(r'\s+', ' ', text).strip()
-            if len(text) > 50:
-                return normalize_unicode(text[:MAX_TEXT_SIZE])
-        except:
-            pass
-        try:
-            for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
+    try:
+        import struct
+        text = ""
+        for i in range(0, len(file_bytes), 2):
+            if i + 1 < len(file_bytes):
                 try:
-                    text = file_bytes.decode(encoding, errors='ignore')
-                    text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
-                    text = re.sub(r'\s+', ' ', text).strip()
-                    if len(text) > 50:
-                        return normalize_unicode(text[:MAX_TEXT_SIZE])
+                    char = struct.unpack('<H', file_bytes[i:i+2])[0]
+                    if 32 <= char <= 126 or char in [10, 13]:
+                        text += chr(char)
+                    else:
+                        text += ' '
                 except:
-                    continue
-        except Exception as e:
-            logger.warning(f"Extraction brute echouee: {e}")
+                    text += ' '
+        text = re.sub(r'\s+', ' ', text).strip()
+        if len(text) > 50:
+            return normalize_unicode(text[:MAX_TEXT_SIZE])
+    except:
+        pass
+    try:
+        for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
+            try:
+                text = file_bytes.decode(encoding, errors='ignore')
+                text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
+                text = re.sub(r'\s+', ' ', text).strip()
+                if len(text) > 50:
+                    return normalize_unicode(text[:MAX_TEXT_SIZE])
+            except:
+                continue
+    except Exception as e:
+        logger.warning(f"Extraction brute echouee: {e}")
     return ""
 
 def extract_text_from_txt(file_bytes):
@@ -921,6 +947,7 @@ GRILLE["Responsable Administration de Credit"] = {
     "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
+
 GRILLE["Analyste Credit CCB"] = {
     "eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"],
     "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"],
@@ -930,6 +957,7 @@ GRILLE["Analyste Credit CCB"] = {
     "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
+
 GRILLE["Archiviste (Administration Credit)"] = {
     "eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"],
     "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"],
@@ -939,6 +967,7 @@ GRILLE["Archiviste (Administration Credit)"] = {
     "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
+
 GRILLE["Senior Finance Officer"] = {
     "eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"],
     "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"],
@@ -948,6 +977,7 @@ GRILLE["Senior Finance Officer"] = {
     "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
+
 GRILLE["Market Risk Officer"] = {
     "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"],
     "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"],
@@ -958,6 +988,7 @@ GRILLE["Market Risk Officer"] = {
     "regles_metier": [], "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
+
 GRILLE["IT Reseau & Infrastructure"] = {
     "eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"],
     "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"],
@@ -968,6 +999,7 @@ GRILLE["IT Reseau & Infrastructure"] = {
     "regles_metier": [], "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
+
 GRILLE["Auditeur interne"] = {
     "eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"],
     "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"],
@@ -978,6 +1010,7 @@ GRILLE["Auditeur interne"] = {
     "regles_metier": [], "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
+
 GRILLE["Chef service controle des engagements"] = {
     "eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"],
     "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"],
@@ -988,6 +1021,7 @@ GRILLE["Chef service controle des engagements"] = {
     "regles_metier": [], "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
+
 GRILLE["Chef service IT (maintenance/support)"] = {
     "eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"],
     "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"],
@@ -998,6 +1032,7 @@ GRILLE["Chef service IT (maintenance/support)"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
+
 GRILLE["Chef service finance"] = {
     "eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"],
     "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"],
@@ -1008,6 +1043,7 @@ GRILLE["Chef service finance"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
+
 GRILLE["Chef service risques de marche"] = {
     "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
     "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"],
@@ -1018,6 +1054,7 @@ GRILLE["Chef service risques de marche"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
+
 GRILLE["Chef service reporting reglementaire"] = {
     "eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
     "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"],
@@ -1028,6 +1065,7 @@ GRILLE["Chef service reporting reglementaire"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
+
 GRILLE["Chef de Section Compensation"] = {
     "eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"],
     "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"],
@@ -1038,6 +1076,7 @@ GRILLE["Chef de Section Compensation"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
+
 GRILLE["Charge(e) d'Administration de Credit"] = {
     "eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"],
     "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"],
@@ -1143,8 +1182,7 @@ def resume_interrupted_analyses():
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"❌ Erreur resume_interrupted_analyses: {e}")
-
-threading.Timer(15, resume_interrupted_analyses).start()
+    threading.Timer(15, resume_interrupted_analyses).start()
 
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
@@ -1175,12 +1213,14 @@ def save_poste_config():
     poste_name = data.get('poste', '').strip()
     if not poste_name:
         return jsonify({'error': 'Nom du poste requis'}), 400
+
     def safe_list(val):
         if isinstance(val, list):
             return [str(v).strip() for v in val if str(v).strip()]
         if isinstance(val, str):
             return [v.strip() for v in val.split('\n') if v.strip()]
         return []
+
     def safe_dict(val, default=None):
         if isinstance(val, dict):
             return val
@@ -1190,6 +1230,7 @@ def save_poste_config():
             except:
                 pass
         return default if default is not None else {}
+
     payload = {
         'poste': poste_name,
         'description': data.get('description', '').strip(),
@@ -1411,7 +1452,7 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 1. Les SOUS-SCORES doivent être évalués INDEPENDAMMENT des critères éliminatoires.
 2. Un critère éliminatoire non satisfait NE DOIT JAMAIS forcer les sous-scores à 0.
 3. Si tu détectes un point fort (ex: "management d'équipe", "anglais certifié", "parcours international"),
-   le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
+le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
 4. Exemple CORRECT : "Directeur par intérim" + "trilingue" → management=2, anglais=2, MÊME SI "aucune expérience bancaire".
 5. Exemple INCORRECT (INTERDIT) : points forts détectés mais TOUS les sous-scores = 0.
 6. Les sous-scores reflètent ce que le candidat A, pas ce qu'il n'a pas.
@@ -1452,39 +1493,39 @@ REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
-    "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
-    "points_forts": ["liste des points forts avec justifications"],
-    "points_vigilance": ["liste des points de vigilance avec justifications"],
-    "sous_scores": {{
-        {scores_max_str}
-    }},
-    "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
-    "checklist": {{
-        "elim_0": true/false,
-        "elim_1": true/false,
-        "elim_2": true/false,
-        "elim_3": true/false,
-        "elim_4": true/false,
-        "elim_5": true/false,
-        "elim_6": true/false,
-        "verif_0": true/false,
-        "verif_1": true/false,
-        "verif_2": true/false,
-        "verif_3": true/false,
-        "verif_4": true/false,
-        "verif_5": true/false,
-        "verif_6": true/false
-    }},
-    "profils_detectes": {{
-        "chef_agence": false,
-        "gestionnaire_portefeuille": false,
-        "local_corporate": false,
-        "mrc_corporate": false,
-        "cross_selling": false
-    }},
-    "banking_years": 0,
-    "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
-    "anglais_niveau": "aucun/notions/professionnel/bilingue"
+"flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
+"points_forts": ["liste des points forts avec justifications"],
+"points_vigilance": ["liste des points de vigilance avec justifications"],
+"sous_scores": {{
+{scores_max_str}
+}},
+"synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
+"checklist": {{
+"elim_0": true/false,
+"elim_1": true/false,
+"elim_2": true/false,
+"elim_3": true/false,
+"elim_4": true/false,
+"elim_5": true/false,
+"elim_6": true/false,
+"verif_0": true/false,
+"verif_1": true/false,
+"verif_2": true/false,
+"verif_3": true/false,
+"verif_4": true/false,
+"verif_5": true/false,
+"verif_6": true/false
+}},
+"profils_detectes": {{
+"chef_agence": false,
+"gestionnaire_portefeuille": false,
+"local_corporate": false,
+"mrc_corporate": false,
+"cross_selling": false
+}},
+"banking_years": 0,
+"diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
+"anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
     user_message = f"""=== DOCUMENTS A ANALYSER ===
@@ -1517,7 +1558,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                 response = client.models.generate_content(
                     model=model,
                     contents=[
-                        {"role": "user", "parts": [{"text": system_prompt + "\n\n" + user_message}]}
+                        {"role": "user", "parts": [{"text": system_prompt + "\n" + user_message}]}
                     ],
                     config=types.GenerateContentConfig(
                         temperature=0.1,
@@ -2259,7 +2300,7 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
                 for run in paragraph.runs:
                     run.bold = True
                     run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
-                    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             from docx.oxml import OxmlElement
             shading = OxmlElement('w:shd')
             shading.set(qn('w:fill'), '1E293B')
@@ -2363,81 +2404,80 @@ def postuler():
                         pass
             new_num = max_num + 1
             numero_dossier = str(new_num)
-            def save_file_to_supabase(field, suffix):
-                f = request.files.get(field)
-                if f and f.filename and allowed_file(f.filename):
-                    ext = f.filename.rsplit('.', 1)[-1].lower()
-                    blob_name = f"{uuid.uuid4().hex}_{suffix}.{ext}"
-                    result = upload_file_to_supabase(f, blob_name, f.content_type)
-                    return result if result else ''
-                return ''
-            cv_filename = save_file_to_supabase('cv', 'cv')
-            if request.files.get('cv') and not cv_filename:
-                return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
-            lettre_filename = save_file_to_supabase('lettre', 'lettre')
-            if request.files.get('lettre') and not lettre_filename:
-                return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
-            att_filenames = []
-            for f in request.files.getlist('attestation'):
-                if f and f.filename and allowed_file(f.filename):
-                    ext = f.filename.rsplit('.', 1)[-1].lower()
-                    blob_name = f"{uuid.uuid4().hex}_attestation.{ext}"
-                    result = upload_file_to_supabase(f, blob_name, f.content_type)
-                    if result:
-                        att_filenames.append(blob_name)
-            token = uuid.uuid4().hex
-            supabase.table('candidats').insert({
-                "token": token,
-                "nom": nom,
-                "prenom": prenom,
-                "email": email,
-                "telephone": telephone,
-                "poste": poste,
-                "numero_dossier": numero_dossier,
-                "cv_filename": cv_filename,
-                "lettre_filename": lettre_filename,
-                "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False),
-                "statut": "en_attente",
-                "note": "",
-                "score": "0",
-                "checklist": "",
-                "flags_eliminatoires": "",
-                "score_breakdown": "",
-                "analyse_status": "pending",
-                "date_candidature": datetime.datetime.now().isoformat()
-            }).execute()
-            if is_poste_actif(poste):
-                threading.Thread(target=run_analysis_for_candidat, args=(token, cv_filename, lettre_filename, att_filenames, poste, False), daemon=True).start()
-                analyse_msg = f'Analyse automatique en cours avec {len(ACTIVE_MODELS)} modele(s) IA'
-            else:
-                analyse_msg = 'Poste cloture — candidature enregistree sans analyse'
-                supabase.table('candidats').update({
-                    "analyse_status": "closed_post_no_analysis",
-                    "analyse_auto_date": datetime.datetime.now().isoformat()
-                }).eq('token', token).execute()
-            nom_complet = f"{prenom} {nom}".strip()
-            sujet_confirmation = f"Confirmation de candidature – {poste}"
-            corps_confirmation = f"""Bonjour {nom_complet},
 
+        def save_file_to_supabase(field, suffix):
+            f = request.files.get(field)
+            if f and f.filename and allowed_file(f.filename):
+                ext = f.filename.rsplit('.', 1)[-1].lower()
+                blob_name = f"{uuid.uuid4().hex}_{suffix}.{ext}"
+                # ✅ CORRECTION : on passe f.content_type mais la fonction va le corriger si nécessaire
+                result = upload_file_to_supabase(f, blob_name, f.content_type)
+                return result if result else ''
+            return ''
+
+        cv_filename = save_file_to_supabase('cv', 'cv')
+        if request.files.get('cv') and not cv_filename:
+            return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
+        lettre_filename = save_file_to_supabase('lettre', 'lettre')
+        if request.files.get('lettre') and not lettre_filename:
+            return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
+        att_filenames = []
+        for f in request.files.getlist('attestation'):
+            if f and f.filename and allowed_file(f.filename):
+                ext = f.filename.rsplit('.', 1)[-1].lower()
+                blob_name = f"{uuid.uuid4().hex}_attestation.{ext}"
+                result = upload_file_to_supabase(f, blob_name, f.content_type)
+                if result:
+                    att_filenames.append(blob_name)
+        token = uuid.uuid4().hex
+        supabase.table('candidats').insert({
+            "token": token,
+            "nom": nom,
+            "prenom": prenom,
+            "email": email,
+            "telephone": telephone,
+            "poste": poste,
+            "numero_dossier": numero_dossier,
+            "cv_filename": cv_filename,
+            "lettre_filename": lettre_filename,
+            "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False),
+            "statut": "en_attente",
+            "note": "",
+            "score": "0",
+            "checklist": "",
+            "flags_eliminatoires": "",
+            "score_breakdown": "",
+            "analyse_status": "pending",
+            "date_candidature": datetime.datetime.now().isoformat()
+        }).execute()
+        if is_poste_actif(poste):
+            threading.Thread(target=run_analysis_for_candidat, args=(token, cv_filename, lettre_filename, att_filenames, poste, False), daemon=True).start()
+            analyse_msg = f'Analyse automatique en cours avec {len(ACTIVE_MODELS)} modele(s) IA'
+        else:
+            analyse_msg = 'Poste cloture — candidature enregistree sans analyse'
+            supabase.table('candidats').update({
+                "analyse_status": "closed_post_no_analysis",
+                "analyse_auto_date": datetime.datetime.now().isoformat()
+            }).eq('token', token).execute()
+        nom_complet = f"{prenom} {nom}".strip()
+        sujet_confirmation = f"Confirmation de candidature – {poste}"
+        corps_confirmation = f"""Bonjour {nom_complet},
 Nous accusons reception de votre candidature pour le poste de {poste}.
 Votre dossier sera analyse par notre systeme d'intelligence artificielle dans les plus brefs delais.
 Vous recevrez une notification lorsque l'analyse sera terminee.
-
 Sans reponse de notre part sous deux (2) semaines, veuillez considerer que votre candidature n'a pas ete retenue.
-
 Pour toute information : contact@cdotchad.com.
-
 Cordialement,
 L'equipe RecrutBank"""
-            threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
-            return jsonify({
-                'message': 'Candidature soumise avec succes',
-                'token': token,
-                'numero_dossier': numero_dossier,
-                'analyse': analyse_msg,
-                'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture',
-                'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"
-            }), 201
+        threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
+        return jsonify({
+            'message': 'Candidature soumise avec succes',
+            'token': token,
+            'numero_dossier': numero_dossier,
+            'analyse': analyse_msg,
+            'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture',
+            'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"
+        }), 201
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -3114,23 +3154,23 @@ def download_zip_dossiers(job_id):
         tmp_path = job.get('path')
         if not tmp_path or not os.path.exists(tmp_path):
             return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
-        def cleanup_after_send(path):
-            time.sleep(2)
-            try:
-                if os.path.exists(path):
-                    os.remove(path)
-                with _ZIP_JOBS_LOCK:
-                    if job_id in _ZIP_JOBS:
-                        del _ZIP_JOBS[job_id]
-            except Exception:
-                pass
-        threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
-        return send_file(
-            tmp_path,
-            mimetype='application/zip',
-            as_attachment=True,
-            download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
-        )
+    def cleanup_after_send(path):
+        time.sleep(2)
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+            with _ZIP_JOBS_LOCK:
+                if job_id in _ZIP_JOBS:
+                    del _ZIP_JOBS[job_id]
+        except Exception:
+            pass
+    threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
+    return send_file(
+        tmp_path,
+        mimetype='application/zip',
+        as_attachment=True,
+        download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+    )
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
