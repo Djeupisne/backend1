@@ -218,7 +218,7 @@ initialize_ia_clients()
 
 # =====================================================================
 # ✅ KEEP-ALIVE INTERNE (empêche la mise en veille Render Free)
-# Ping vers l'URL publique toutes les 60s => trafic entrant permanent
+# Ping vers l'URL publique toutes les 30s => trafic entrant permanent
 # =====================================================================
 def _keep_alive_loop():
     import requests as _rq
@@ -226,13 +226,14 @@ def _keep_alive_loop():
     if not url or url == '/':
         logger.warning("⚠️ Keep-alive désactivé (BACKEND_URL non défini)")
         return
-    logger.info(f"💓 Keep-alive démarré -> {url} (toutes les 60s)")
+    logger.info(f"💓 Keep-alive démarré -> {url} (toutes les 30s)")
     while True:
         try:
             r = _rq.get(url, timeout=10)
             logger.debug(f"Keep-alive OK ({r.status_code})")
         except Exception as e:
             logger.debug(f"Keep-alive échec: {e}")
+        # ✅ 30s au lieu de 60s pour éviter les restarts Render
         time.sleep(30)
 
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
@@ -425,6 +426,7 @@ MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
 # =====================================================================
 # ✅ EXTRACTION DE TEXTE AMÉLIORÉE AVEC SUPPORT OCR (PDF SCANNÉS)
+# Corrections : 150 DPI au lieu de 300, max 5 pages, GC après OCR
 # =====================================================================
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
@@ -456,13 +458,13 @@ def extract_text_from_pdf_robust(file_bytes, filename):
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
             logger.info(f"🔍 PDF semble scanné, activation de l'OCR pour {filename}")
-            # Convertir le PDF en images (300 DPI pour une bonne précision)
+            # ✅ CORRECTION 1 : 150 DPI au lieu de 300 (4x moins de RAM)
             images = convert_from_bytes(file_bytes, dpi=150)
             ocr_text = ""
+            # ✅ CORRECTION 2 : Limiter à 5 pages max pour éviter OOM
             total_images = min(len(images), 5)
             for i, img in enumerate(images[:total_images]):
                 try:
-                    # Extraire le texte en français
                     page_text = pytesseract.image_to_string(img, lang='fra')
                     if page_text.strip():
                         ocr_text += normalize_spaces(page_text) + "\n"
@@ -474,6 +476,9 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     continue
             if ocr_text.strip() and len(ocr_text.strip()) > 50:
                 logger.info(f"✅ OCR réussi pour {filename}: {len(ocr_text.strip())} caracteres")
+                # ✅ CORRECTION 4 : Libérer la mémoire après OCR
+                del images
+                gc.collect()
                 return normalize_unicode(ocr_text.strip())
         except Exception as e:
             logger.warning(f"⚠️ Echec de l'OCR pour {filename}: {e}")
@@ -604,7 +609,7 @@ def init_recruteur():
         logger.warning(f"Erreur initialisation recruteur : {e}")
 init_recruteur()
 # =====================================================================
-# LISTE DES POSTES (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
+# LISTE DES POSTES (FILET DE SÉCURITÉ)
 # =====================================================================
 POSTES = [
     "Chef de Division Local Corporate",
@@ -630,7 +635,7 @@ POSTES_ACTIFS = [
 ]
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
 # =====================================================================
-# GRILLES D'EVALUATION (FILET DE SÉCURITÉ - fallback si Supabase indisponible)
+# GRILLES D'EVALUATION (FILET DE SÉCURITÉ)
 # =====================================================================
 GRILLE = {
     "Chef de Division Local Corporate": {
@@ -1336,14 +1341,9 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
 }
 # =====================================================================
-# ✅ GESTION DYNAMIQUE DES POSTES - Synchronisation avec Supabase
+# GESTION DYNAMIQUE DES POSTES
 # =====================================================================
 def sync_postes_to_memory():
-    """
-    Synchronise les variables globales POSTES, POSTES_ACTIFS et GRILLE
-    depuis la table postes_config de Supabase.
-    Filet de sécurité : si la DB est indisponible, on garde les valeurs en dur.
-    """
     global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
     if not supabase:
         logger.warning("⚠️ Supabase non configuré - utilisation des listes en dur")
@@ -1351,11 +1351,9 @@ def sync_postes_to_memory():
     try:
         response = supabase.table('postes_config').select('*').order('poste').execute()
         if response.data and len(response.data) > 0:
-            # Mise à jour des listes
             POSTES = [row['poste'] for row in response.data]
             POSTES_ACTIFS = [row['poste'] for row in response.data if row.get('is_actif', True)]
             POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
-            # Reconstruction de la grille
             GRILLE = {}
             for row in response.data:
                 GRILLE[row['poste']] = {
@@ -1377,7 +1375,6 @@ def sync_postes_to_memory():
     except Exception as e:
         logger.error(f"⚠️ Erreur sync_postes_to_memory: {e} - utilisation des listes en dur")
         return False
-# Appel au démarrage (après init de supabase)
 sync_postes_to_memory()
 
 # =====================================================================
@@ -1448,12 +1445,11 @@ threading.Timer(15, resume_interrupted_analyses).start()
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
 # =====================================================================
-# ✅ ROUTES ADMIN - Gestion dynamique des postes (protégées par JWT)
+# ROUTES ADMIN
 # =====================================================================
 @app.route('/api/admin/postes', methods=['GET'])
 @jwt_required()
 def get_all_postes_config():
-    """Liste tous les postes configurés (avec leurs grilles)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
@@ -1465,7 +1461,6 @@ def get_all_postes_config():
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
-    """Crée ou met à jour un poste (upsert)"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     data = request.get_json(silent=True)
@@ -1474,7 +1469,6 @@ def save_poste_config():
     poste_name = data.get('poste', '').strip()
     if not poste_name:
         return jsonify({'error': 'Nom du poste requis'}), 400
-    # Nettoyage et normalisation des données
     def safe_list(val):
         if isinstance(val, list):
             return [str(v).strip() for v in val if str(v).strip()]
@@ -1504,9 +1498,7 @@ def save_poste_config():
         'score_max_total': int(data.get('score_max_total', 14))
     }
     try:
-        # Upsert : insère ou met à jour
         supabase.table('postes_config').upsert(payload).execute()
-        # Mise à jour immédiate en mémoire pour que l'IA utilise les nouvelles règles
         sync_postes_to_memory()
         logger.info(f"✅ Poste sauvegardé et synchronisé: {poste_name} (actif={payload['is_actif']})")
         return jsonify({'message': 'Poste sauvegardé avec succès', 'data': payload}), 200
@@ -1516,16 +1508,12 @@ def save_poste_config():
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
-    """Supprime un poste de la configuration"""
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     try:
-        # Vérifier qu'il n'y a pas de candidatures pour ce poste
         response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
         if response.data and len(response.data) > 0:
-            return jsonify({
-                'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'
-            }), 400
+            return jsonify({'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'}), 400
         supabase.table('postes_config').delete().eq('poste', poste_name).execute()
         sync_postes_to_memory()
         logger.info(f"✅ Poste supprimé: {poste_name}")
@@ -1534,7 +1522,7 @@ def delete_poste_config(poste_name):
         logger.error(f"Erreur delete_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
 # =====================================================================
-# FONCTIONS UTILITAIRES
+# FONCTIONS UTILITAIRES IA
 # =====================================================================
 def parse_json_robust(result_text):
     import re as re_json
@@ -1674,39 +1662,39 @@ REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
-"flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
-"points_forts": ["liste des points forts avec justifications"],
-"points_vigilance": ["liste des points de vigilance avec justifications"],
-"sous_scores": {{
-{scores_max_str}
-}},
-"synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
-"checklist": {{
-"elim_0": true/false,
-"elim_1": true/false,
-"elim_2": true/false,
-"elim_3": true/false,
-"elim_4": true/false,
-"elim_5": true/false,
-"elim_6": true/false,
-"verif_0": true/false,
-"verif_1": true/false,
-"verif_2": true/false,
-"verif_3": true/false,
-"verif_4": true/false,
-"verif_5": true/false,
-"verif_6": true/false
-}},
-"profils_detectes": {{
-"chef_agence": false,
-"gestionnaire_portefeuille": false,
-"local_corporate": false,
-"mrc_corporate": false,
-"cross_selling": false
-}},
-"banking_years": 0,
-"diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
-"anglais_niveau": "aucun/notions/professionnel/bilingue"
+    "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
+    "points_forts": ["liste des points forts avec justifications"],
+    "points_vigilance": ["liste des points de vigilance avec justifications"],
+    "sous_scores": {{
+        {scores_max_str}
+    }},
+    "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
+    "checklist": {{
+        "elim_0": true/false,
+        "elim_1": true/false,
+        "elim_2": true/false,
+        "elim_3": true/false,
+        "elim_4": true/false,
+        "elim_5": true/false,
+        "elim_6": true/false,
+        "verif_0": true/false,
+        "verif_1": true/false,
+        "verif_2": true/false,
+        "verif_3": true/false,
+        "verif_4": true/false,
+        "verif_5": true/false,
+        "verif_6": true/false
+    }},
+    "profils_detectes": {{
+        "chef_agence": false,
+        "gestionnaire_portefeuille": false,
+        "local_corporate": false,
+        "mrc_corporate": false,
+        "cross_selling": false
+    }},
+    "banking_years": 0,
+    "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
+    "anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
     user_message = f"""=== DOCUMENTS A ANALYSER ===
@@ -1725,7 +1713,7 @@ INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate."""
     return system_prompt, user_message
 # =====================================================================
-# ✅ FONCTION IA MISE A JOUR - Reasoning conditionnel + retry robuste
+# ✅ FONCTION IA MISE A JOUR AVEC RETRIES ET TIMEOUT ROBUSTE
 # =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False):
     for attempt in range(IA_MAX_RETRIES):
@@ -1745,7 +1733,6 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                 },
                 "response_format": {"type": "json_object"}
             }
-            # ✅ Reasoning UNIQUEMENT si activé ET supporté par le modèle
             if OPENROUTER_REASONING_ENABLED and supports_reasoning:
                 payload["reasoning"] = {"enabled": True, "effort": "medium"}
                 logger.info(f"🧠 Reasoning activé pour {model}")
@@ -2355,14 +2342,12 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
 # =====================================================================
 @app.route('/api/postes', methods=['GET'])
 def get_postes():
-    # Utilise les variables globales (qui peuvent venir de Supabase via sync_postes_to_memory)
     return jsonify({"postes": POSTES, "postes_actifs": POSTES_ACTIFS, "postes_clotures": POSTES_CLOTURES}), 200
 @app.route('/api/postes/actifs', methods=['GET'])
 def get_postes_actifs():
     return jsonify(POSTES_ACTIFS), 200
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
-    # Utilise la grille en mémoire (peut venir de Supabase)
     g = GRILLE.get(poste)
     if not g:
         return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
@@ -2404,7 +2389,6 @@ def postuler():
         email = (request.form.get('email') or '').strip().lower()
         telephone = (request.form.get('telephone') or '').strip()
         poste = (request.form.get('poste') or '').strip()
-        # Vérification : le poste doit exister dans la liste dynamique
         if not nom or not prenom or not email or poste not in POSTES:
             return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
         if supabase:
@@ -2822,7 +2806,6 @@ def reanalyze_all_candidates():
 @app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
 @jwt_required()
 def reanalyze_by_poste(poste):
-    # Vérification dans la liste dynamique
     if poste not in POSTES:
         return jsonify({'error': f'Poste inconnu: {poste}'}), 400
     if not is_poste_actif(poste):
@@ -2912,7 +2895,7 @@ def cleanup_closed_statuses():
         'postes_concernes': POSTES_CLOTURES
     }), 200
 # =====================================================================
-# TELECHARGEMENT DES FICHIERS UPLOADÉS (CV, LETTRES, ATTESTATIONS)
+# TELECHARGEMENT DES FICHIERS UPLOADÉS
 # =====================================================================
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
 def download_upload(filename):
