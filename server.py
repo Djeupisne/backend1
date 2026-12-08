@@ -28,7 +28,6 @@ try:
     PYPDF2_AVAILABLE = True
 except ImportError:
     PYPDF2_AVAILABLE = False
-# ✅ Support OCR pour les PDF scannés
 try:
     import pytesseract
     from pdf2image import convert_from_bytes
@@ -84,9 +83,7 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
-# 🔐 CLÉ API POUR SÉCURISER L'ENDPOINT /api/candidats/postuler
 CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
-# ✅ URL publique du backend (pour le keep-alive interne)
 BACKEND_URL = os.getenv("BACKEND_URL", "https://backend1-1-lwnw.onrender.com")
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
@@ -100,25 +97,22 @@ _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 # =====================================================================
-# ✅ CONFIGURATION DES MODELES IA (v14.2 - TESTÉS DÉCEMBRE 2026)
-# 3 modèles gratuits VALIDÉS par test terminal
+# ✅ CONFIGURATION DES MODELES IA (v14.3 - TESTÉS DÉCEMBRE 2026)
+# 3 modèles gratuits VALIDÉS (429 = existe, 404 = retiré)
 # =====================================================================
 OPENROUTER_MODELS = [
-    # TIER 1 : Nemotron 3 Ultra (gratuit, 1M ctx, le plus puissant)
     {
         "name": "Nemotron 3 Ultra",
         "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
         "priority": 1,
         "supports_reasoning": False,
     },
-    # TIER 2 : Gemma 4 26B (gratuit, 262K ctx, excellent en français)
     {
         "name": "Gemma 4 26B",
         "model": os.getenv("IA_MODEL_2", "google/gemma-4-26b-a4b-it:free"),
         "priority": 2,
         "supports_reasoning": False,
     },
-    # TIER 3 : OpenRouter Free Router (filet de sécurité)
     {
         "name": "OpenRouter Free Router",
         "model": os.getenv("IA_MODEL_3", "openrouter/free"),
@@ -155,7 +149,6 @@ def initialize_ia_clients():
                     logger.info(f"✅ {model_config['name']} ({model_config['model']}) initialise avec succes")
             except Exception as e:
                 error_str = str(e)
-                # ✅ Accepter les modèles même en rate limit (429)
                 if "429" in error_str or "rate limit" in error_str.lower():
                     client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=IA_MODEL_TIMEOUT)
                     ACTIVE_MODELS.append({
@@ -167,7 +160,7 @@ def initialize_ia_clients():
                         "priority": model_config.get("priority", 10),
                         "supports_reasoning": model_config.get("supports_reasoning", False)
                     })
-                    logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme pour retry ulterieur")
+                    logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
     if DEEPSEEK_API_KEY:
@@ -208,7 +201,6 @@ def initialize_ia_clients():
 initialize_ia_clients()
 # =====================================================================
 # ✅ KEEP-ALIVE INTERNE (empêche la mise en veille Render Free)
-# Ping vers l'URL publique toutes les 30s
 # =====================================================================
 def _keep_alive_loop():
     import requests as _rq
@@ -223,14 +215,14 @@ def _keep_alive_loop():
             logger.debug(f"Keep-alive OK ({r.status_code})")
         except Exception as e:
             logger.debug(f"Keep-alive échec: {e}")
-        time.sleep(30)  # ✅ 30s au lieu de 60s
+        time.sleep(30)
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
 # ✅ CONCURRENCE LIMITÉE pour éviter l'OOM
-_ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))  # ✅ 1 au lieu de 5
+_ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
-DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))  # ✅ 3 au lieu de 15
+DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
 _ZIP_JOBS = {}
 _ZIP_JOBS_LOCK = threading.Lock()
@@ -244,7 +236,6 @@ ALLOWED_ORIGINS = [
     "http://localhost:5000",
     "http://localhost:3000"
 ]
-# ✅ CONFIGURATION CORS - X-API-KEY autorisé
 CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
@@ -268,7 +259,7 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v14.2-anti-oom',
+        'version': 'v14.3-coherence-fix',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
@@ -276,10 +267,11 @@ def health_check():
             'analysis_method': '100% IA avec fallback multi-modeles gratuits + OCR mémoire-safe',
             'keep_alive': True,
             'resume_interrupted': True,
+            'score_consistency_enforced': True,
             'scoring_max': 14,
             'postes_actifs': POSTES_ACTIFS,
             'postes_clotures': POSTES_CLOTURES,
-            'version': 'v14.2-anti-oom'
+            'version': 'v14.3-coherence-fix'
         }
     }), 200
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
@@ -445,7 +437,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
             logger.info(f"🔍 PDF scanné détecté, OCR mémoire-safe pour {filename}")
-            # Compter les pages sans les charger en mémoire
             try:
                 import pdf2image
                 page_count = pdf2image.pdfinfo_from_bytes(file_bytes)["Pages"]
@@ -455,19 +446,19 @@ def extract_text_from_pdf_robust(file_bytes, filename):
             ocr_text = ""
             for i in range(total_pages):
                 img = None
+                images = None
                 try:
-                    # ✅ Convertir UNE SEULE page à la fois
+                    # ✅ Convertir UNE SEULE page à la fois (pas de output_type)
                     images = convert_from_bytes(
                         file_bytes,
-                        dpi=100,               # ✅ 100 DPI (suffisant pour texte imprimé)
+                        dpi=100,
                         first_page=i + 1,
-                        last_page=i + 1,
-                        output_type='pil'
+                        last_page=i + 1
                     )
                     if not images:
                         continue
                     img = images[0]
-                    # ✅ Convertir en grayscale = 3x moins de mémoire
+                    # ✅ Grayscale = 3x moins de mémoire
                     if img.mode != 'L':
                         img = img.convert('L')
                     page_text = pytesseract.image_to_string(img, lang='fra')
@@ -480,10 +471,17 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     logger.warning(f"OCR page {i} erreur: {e}")
                     continue
                 finally:
-                    # ✅ LIBÉRER LA MÉMOIRE IMMÉDIATEMENT
-                    del images
-                    if img is not None:
-                        del img
+                    # ✅ LIBÉRER LA MÉMOIRE IMMÉDIATEMENT avec try/except
+                    try:
+                        if images is not None:
+                            del images
+                    except Exception:
+                        pass
+                    try:
+                        if img is not None:
+                            del img
+                    except Exception:
+                        pass
                     gc.collect()
             if ocr_text.strip() and len(ocr_text.strip()) > 50:
                 logger.info(f"✅ OCR réussi pour {filename}: {len(ocr_text.strip())} caracteres")
@@ -822,9 +820,7 @@ GRILLE["Responsable Administration de Credit"] = {
     "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"],
     "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"],
     "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "seuils": {"prioritaire": 10, "potentiel": 7},
-    "score_max_total": 11,
+    "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
 GRILLE["Analyste Credit CCB"] = {
@@ -833,9 +829,7 @@ GRILLE["Analyste Credit CCB"] = {
     "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"],
     "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"],
     "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "score_max_total": 10,
+    "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
 GRILLE["Archiviste (Administration Credit)"] = {
@@ -844,9 +838,7 @@ GRILLE["Archiviste (Administration Credit)"] = {
     "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"],
     "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"],
     "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "seuils": {"prioritaire": 6, "potentiel": 4},
-    "score_max_total": 7,
+    "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
 GRILLE["Senior Finance Officer"] = {
@@ -855,9 +847,7 @@ GRILLE["Senior Finance Officer"] = {
     "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque ou institution financiere", "Maitrise des normes IFRS", "Experience en audit ou controle interne"],
     "points_attention": ["Profil sans experience bancaire", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"],
     "scores_max": {"experience_finance": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "score_max_total": 9,
+    "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
 GRILLE["Market Risk Officer"] = {
@@ -867,8 +857,7 @@ GRILLE["Market Risk Officer"] = {
     "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des outils et methodes"],
     "seuils": {"prioritaire": 7, "potentiel": 5},
     "scores_max": {"experience_risque": 3, "management": 1, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 8,
+    "regles_metier": [], "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
 GRILLE["IT Reseau & Infrastructure"] = {
@@ -878,8 +867,7 @@ GRILLE["IT Reseau & Infrastructure"] = {
     "points_attention": ["Profil sans certification", "Experience uniquement en support sans administration", "CV sans mention des technologies maitrisees"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_it": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 9,
+    "regles_metier": [], "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
 GRILLE["Auditeur interne"] = {
@@ -889,8 +877,7 @@ GRILLE["Auditeur interne"] = {
     "points_attention": ["Profil sans experience en audit", "Experience uniquement en comptabilite sans audit", "CV sans mention des missions d'audit"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_audit": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 9,
+    "regles_metier": [], "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
 GRILLE["Chef service controle des engagements"] = {
@@ -900,8 +887,7 @@ GRILLE["Chef service controle des engagements"] = {
     "points_attention": ["Profil sans experience en controle", "Experience uniquement en analyse sans controle", "CV sans mention des indicateurs de suivi"],
     "seuils": {"prioritaire": 10, "potentiel": 7},
     "scores_max": {"experience_credit": 3, "management": 3, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 13,
+    "regles_metier": [], "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
 GRILLE["Chef service IT (maintenance/support)"] = {
@@ -911,8 +897,7 @@ GRILLE["Chef service IT (maintenance/support)"] = {
     "points_attention": ["Profil sans experience en management", "Experience uniquement en developpement sans maintenance", "CV sans mention des outils de gestion"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_it": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 10,
+    "regles_metier": [], "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
 GRILLE["Chef service finance"] = {
@@ -922,8 +907,7 @@ GRILLE["Chef service finance"] = {
     "points_attention": ["Profil sans experience en management", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_finance": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 10,
+    "regles_metier": [], "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
 GRILLE["Chef service risques de marche"] = {
@@ -933,8 +917,7 @@ GRILLE["Chef service risques de marche"] = {
     "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 10,
+    "regles_metier": [], "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
 GRILLE["Chef service reporting reglementaire"] = {
@@ -944,8 +927,7 @@ GRILLE["Chef service reporting reglementaire"] = {
     "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 10,
+    "regles_metier": [], "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
 GRILLE["Chef de Section Compensation"] = {
@@ -955,8 +937,7 @@ GRILLE["Chef de Section Compensation"] = {
     "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 10,
+    "regles_metier": [], "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
 GRILLE["Charge(e) d'Administration de Credit"] = {
@@ -966,8 +947,7 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
     "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"],
     "seuils": {"prioritaire": 8, "potentiel": 6},
     "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [],
-    "score_max_total": 9,
+    "regles_metier": [], "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
 }
 # =====================================================================
@@ -1010,11 +990,6 @@ sync_postes_to_memory()
 # ✅ REPRENDRE LES ANALYSES INTERROMPUES (après restart Render)
 # =====================================================================
 def resume_interrupted_analyses():
-    """
-    Au démarrage, relance les analyses interrompues par un restart du serveur.
-    - Statut 'analyzing' ou 'reanalyzing' = analyse tuée en cours => relancer
-    - Statut 'pending' > 10 min = jamais lancé (thread tué) => relancer
-    """
     if not supabase or not IA_ANALYSE_ACTIVE:
         return
     try:
@@ -1036,7 +1011,7 @@ def resume_interrupted_analyses():
                 dc = c.get('date_candidature', '')
                 try:
                     dt = datetime.datetime.fromisoformat(dc.replace('Z', '+00:00'))
-                    if (now - dt).total_seconds() > 600:  # > 10 min
+                    if (now - dt).total_seconds() > 600:
                         to_resume.append(c)
                 except Exception:
                     pass
@@ -1063,11 +1038,10 @@ def resume_interrupted_analyses():
                 args=(token, cv_fn, lm_fn, att_raw, poste, True),
                 daemon=True
             ).start()
-            time.sleep(1)  # Espacer les lancements pour éviter les rate limits
+            time.sleep(1)
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"❌ Erreur resume_interrupted_analyses: {e}")
-# Lancer la reprise après le démarrage complet
 threading.Timer(15, resume_interrupted_analyses).start()
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
@@ -1232,6 +1206,76 @@ def sort_candidats(candidats):
         statut_order.get(x.get('statut', 'en_attente'), 99),
         -get_score(x)
     ))
+# =====================================================================
+# ✅ NOUVEAU : FONCTION DE COHÉRENCE DES SCORES
+# Détecte et corrige l'incohérence : points forts mais sous-scores à 0
+# =====================================================================
+def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, poste):
+    """
+    Corrige les incohérences détectées par l'IA.
+    Règle : si des points forts existent mais tous les sous-scores sont à 0,
+    on applique des planchers basés sur les mots-clés des points forts.
+    """
+    if not points_forts:
+        return sous_scores, False
+    # Vérifier si TOUS les sous-scores sont à 0
+    total = sum(sous_scores.values())
+    if total > 0:
+        return sous_scores, False  # Déjà cohérent
+    # MAPPING mots-clés → critères de score
+    keyword_map = {
+        'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'],
+        'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'],
+        'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'],
+        'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'],
+        'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'],
+        'qualite_cv': ['cv', 'dossier', 'synthese', 'document'],
+        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome'],
+        'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'],
+        'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'],
+        'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'],
+        'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'],
+        'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'],
+        'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'],
+        'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'],
+        'sql': ['sql', 'base de donnees', 'requetes', 'données'],
+        'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'],
+        'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'],
+        'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'],
+        'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'],
+        'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'],
+        'experience_audit': ['audit', 'controle', 'mission', 'recommandation'],
+        'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'],
+        'experience_archivage': ['archivage', 'document', 'ged', 'classification'],
+        'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'],
+        'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
+        'lettre_motivation': ['lettre', 'motivation', 'candidature'],
+    }
+    # Appliquer les planchers
+    corrections = []
+    for key in list(sous_scores.keys()):
+        max_val = grille.get('scores_max', {}).get(key, 1)
+        if max_val <= 0:
+            continue
+        keywords = keyword_map.get(key, [])
+        matched = False
+        for pf in points_forts:
+            pf_lower = pf.lower()
+            for kw in keywords:
+                if kw in pf_lower:
+                    matched = True
+                    break
+            if matched:
+                break
+        if matched:
+            # Plancher : minimum 1/3 du max, arrondi au supérieur
+            floor_value = max(1, int((max_val + 2) // 3))
+            sous_scores[key] = floor_value
+            corrections.append(f"{key}={floor_value}")
+    if corrections:
+        logger.warning(f"🔧 COHÉRENCE FORCÉE pour {poste}: {', '.join(corrections)}")
+        return sous_scores, True
+    return sous_scores, False
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
     if not grille:
@@ -1243,11 +1287,14 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 3. "Chef de service" + "Supervision de l'equipe" = MANAGEMENT D'EQUIPE VALIDE (2-3/3)
 4. "Supervision des activites commerciales" = MANAGEMENT VALIDE
 5. "Encadrer, diriger et motiver les gestionnaires" = MANAGEMENT D'EQUIPE VALIDE
+6. "Directeur par interim" ou "Directeur interimaire" = MANAGEMENT VALIDE (2/3)
 🔴 REGLES D'INTERPRETATION DES CERTIFICATIONS :
 1. "Frankfurt School" = CERTIFICATION BANCAIRE VALABLE (+1)
 2. "Moody's" = CERTIFICATION RISQUE VALABLE (+1)
 3. "ITB" = CERTIFICATION BANCAIRE VALABLE (+1)
 4. "Certificat d'Expert en Financement des PME" = CERTIFICATION VALABLE (+1)
+5. "HSK 5" ou "HSK 6" = CERTIFICATION LANGUE VALABLE (trilingue)
+6. "TOEFL", "IELTS", "Cambridge" = CERTIFICATION ANGLAIS VALABLE
 🔴 CAS PARTICULIERS :
 1. Chef d'agence (meme interimaire) = EXEMPTE des criteres eliminatoires 4, 5, 6
 2. Bac+3 + 10+ ans d'experience = DIPLOME VALIDE (compensation)
@@ -1255,6 +1302,20 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 4. Un profil avec 17 ans d'experience bancaire est CONSIDERE comme senior
 5. La gestion de portefeuille Local Corporate valide le critere d'experience corporate
 6. L'analyse et montage de dossiers de credit valide le critere risque de credit
+7. Un profil trilingue (FR/EN/ZH) avec certification HSK = ANGLAIS VALIDE (2/2)
+"""
+    # ✅ NOUVELLE RÈGLE DE COHÉRENCE CRITIQUE
+    regles_coherence = """
+🟣 RÈGLE DE COHÉRENCE OBLIGATOIRE (NE JAMAIS VIOLER) :
+1. Les SOUS-SCORES doivent être évalués INDEPENDAMMENT des critères éliminatoires.
+2. Un critère éliminatoire non satisfait NE DOIT JAMAIS forcer les sous-scores à 0.
+3. Si tu détectes un point fort (ex: "management d'équipe", "anglais certifié", "parcours international"),
+   le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
+4. Exemple CORRECT : "Directeur par intérim" + "trilingue" → management=2, anglais=2, MÊME SI "aucune expérience bancaire".
+5. Exemple INCORRECT (INTERDIT) : points forts détectés mais TOUS les sous-scores = 0.
+6. Les sous-scores reflètent ce que le candidat A, pas ce qu'il n'a pas.
+7. Les flags_eliminatoires reflètent ce qu'il LUI MANQUE.
+8. Les deux informations sont INDEPENDANTES et doivent être cohérentes entre elles.
 """
     scores_max_str = ', '.join(f'"{k}": 0-{v}' for k, v in grille.get('scores_max', {}).items())
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
@@ -1264,6 +1325,7 @@ POSTE ANALYSE : {poste}
 DESCRIPTION : {grille.get('description', 'Poste bancaire')}
 Tu dois analyser STRICTEMENT selon la grille officielle fournie. Tu es le SEUL moteur d'analyse.
 {regles_interpretation}
+{regles_coherence}
 REGLES ABSOLUES D'ANALYSE :
 1. Tu DOIS comprendre le SENS des phrases et le CONTEXTE METIER.
 2. Tu ne JAMAIS inventer des faits qui ne sont PAS dans les documents.
@@ -1272,7 +1334,7 @@ REGLES ABSOLUES D'ANALYSE :
 5. Tu JUSTIFIES chaque evaluation avec des CITATIONS du CV/lettre.
 6. Tu utilises le contexte CEMAC/UEMOA (COBAC, BEAC, reglementation locale).
 7. Une interpretation RAISONNABLE est attendue : un profil avec 17 ans d'experience bancaire est senior.
-8. Les postes de management (Acting Branch Manager, Profit Center Manager, Chef de service) sont consideres comme de l'experience manageriale VALIDE.
+8. Les postes de management (Acting Branch Manager, Profit Center Manager, Chef de service, Directeur interimaire) sont consideres comme de l'experience manageriale VALIDE.
 🔴 CRITERES ELIMINATOIRES (rejet immediat si non satisfaits) :
 {chr(10).join(f"- {c}" for c in grille.get('eliminatoire', []))}
 🟠 POINTS A VERIFIER dans le CV :
@@ -1337,7 +1399,10 @@ Le score_total est la SOMME des sous-scores.
 Fournis une checklist complete avec true/false pour chaque critere.
 Sois rigoureux et professionnel.
 INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
-Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate."""
+Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate.
+⚠️ RAPPEL COHÉRENCE : Si tu détectes des points forts (management, anglais, international, etc.),
+les sous-scores correspondants DOIVENT être > 0, MÊME si un critère éliminatoire est non satisfait.
+Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés."""
     return system_prompt, user_message
 # =====================================================================
 # ✅ FONCTION IA MISE A JOUR AVEC RETRIES ET TIMEOUT ROBUSTE
@@ -1453,7 +1518,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     sous_scores = analyse.get('sous_scores', {})
     max_scores = grille.get('scores_max', {})
     score_max_total = grille.get('score_max_total', 14)
-    score_total = 0
+    # Normaliser les sous-scores
     for key, max_val in max_scores.items():
         val = sous_scores.get(key, 0)
         try:
@@ -1465,9 +1530,18 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         if val < 0:
             val = 0
         sous_scores[key] = val
-        score_total += val
+    # ✅ NOUVEAU : Appliquer la cohérence des scores
+    points_forts_raw = analyse.get('points_forts', [])
+    flags_elim_raw = analyse.get('flags_eliminatoires', [])
+    sous_scores, coherence_applied = enforce_score_consistency(
+        sous_scores, points_forts_raw, flags_elim_raw, grille, poste
+    )
+    # Recalculer le score total APRÈS cohérence
+    score_total = 0
+    for key, max_val in max_scores.items():
+        score_total += sous_scores.get(key, 0)
     score_total = min(score_max_total, max(0, score_total))
-    flags_elim = analyse.get('flags_eliminatoires', [])
+    flags_elim = flags_elim_raw
     if not isinstance(flags_elim, list):
         flags_elim = []
     veritable_eliminatoire = grille.get('eliminatoire', [])
@@ -1525,9 +1599,10 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'anglais_niveau': anglais_niveau,
             'nb_eliminatoires': len(flags_elim),
             'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v14.2-anti-oom',
+            'grille_version': 'v14.3-coherence-fix',
             'moteur': 'IA_100%',
-            'model_used': used_model
+            'model_used': used_model,
+            'coherence_applied': coherence_applied
         },
         'analyse_details': {
             'moteur': 'IA_100%',
@@ -1541,7 +1616,8 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'profils_detectes': profils,
             'banking_years': banking_years,
             'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'),
-            'anglais_niveau': anglais_niveau
+            'anglais_niveau': anglais_niveau,
+            'coherence_applied': coherence_applied
         }
     }
     return result
@@ -1651,7 +1727,8 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             }
             supabase.table('candidats').update(update_data).eq('token', token).execute()
         model_used = analyse_details.get('model_used', 'Inconnu')
-        logger.info(f"[{decision}] Score {token}: {score}/{score_max} → statut: {statut} (modele: {model_used}, flags: {len(flags_elim)})")
+        coherence_flag = " [COHÉRENCE FORCÉE]" if score_breakdown.get('coherence_applied') else ""
+        logger.info(f"[{decision}] Score {token}: {score}/{score_max} → statut: {statut} (modele: {model_used}, flags: {len(flags_elim)}){coherence_flag}")
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -1664,31 +1741,111 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 }).eq('token', token).execute()
             except:
                 pass
+# =====================================================================
+# FONCTIONS DE GÉNÉRATION DE RAPPORTS
+# =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
         return None
     try:
         sorted_candidats = sort_candidats(candidats)
         wb = Workbook()
-        ws = wb.active
-        ws.title = "Candidats"
-        ws.sheet_view.showGridLines = False
-        bg_dark = "1E293B"
-        text_white = "F8FAFC"
+        ws_exec = wb.active
+        ws_exec.title = "Résumé Exécutif"
+        ws_exec.sheet_view.showGridLines = False
+        primary_blue = "1E3A8A"
         accent_blue = "3B82F6"
-        for row in ws.iter_rows(min_row=1, max_row=300, min_col=1, max_col=15):
-            for cell in row:
-                cell.fill = PatternFill(start_color=bg_dark, end_color=bg_dark, fill_type="solid")
-                cell.font = Font(color=text_white, name="Segoe UI")
-        headers = ["Rang", "N°", "Candidat", "Email", "Poste", "Statut", "Score", "Décision", "Synthèse", "Motifs"]
-        col_widths = [6, 8, 30, 30, 30, 15, 10, 25, 50, 50]
+        success_green = "10B981"
+        warning_orange = "F59E0B"
+        danger_red = "EF4444"
+        dark_gray = "1E293B"
+        light_gray = "F8FAFC"
+        ws_exec.merge_cells('A1:H1')
+        title_cell = ws_exec['A1']
+        title_cell.value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXÉCUTIF"
+        title_cell.font = Font(bold=True, size=18, color="FFFFFF", name="Calibri")
+        title_cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_exec.row_dimensions[1].height = 40
+        ws_exec.merge_cells('A2:H2')
+        date_cell = ws_exec['A2']
+        date_cell.value = f"Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')} | Poste: {poste_filter if poste_filter else 'Tous les postes'}"
+        date_cell.font = Font(size=11, color="FFFFFF", name="Calibri")
+        date_cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
+        date_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_exec.row_dimensions[2].height = 25
+        total = len(sorted_candidats)
+        retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
+        entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
+        rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
+        en_attente = sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')
+        ws_exec.merge_cells('A4:B4')
+        ws_exec['A4'].value = "📊 INDICATEURS CLÉS"
+        ws_exec['A4'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
+        ws_exec['A4'].alignment = Alignment(horizontal="left", vertical="center")
+        kpi_data = [
+            ("Total Candidatures", total, primary_blue),
+            ("Retenus (Shortlist)", retenus, success_green),
+            ("En Entretien", entretien, warning_orange),
+            ("Rejetés", rejetes, danger_red),
+            ("En Attente", en_attente, accent_blue),
+        ]
+        row = 6
+        for label, value, color in kpi_data:
+            ws_exec.merge_cells(f'A{row}:C{row}')
+            ws_exec[f'A{row}'].value = label
+            ws_exec[f'A{row}'].font = Font(bold=True, size=12, color=dark_gray, name="Calibri")
+            ws_exec[f'A{row}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            ws_exec[f'A{row}'].alignment = Alignment(horizontal="left", vertical="center")
+            ws_exec.merge_cells(f'D{row}:E{row}')
+            ws_exec[f'D{row}'].value = value
+            ws_exec[f'D{row}'].font = Font(bold=True, size=16, color=color, name="Calibri")
+            ws_exec[f'D{row}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            ws_exec[f'D{row}'].alignment = Alignment(horizontal="center", vertical="center")
+            ws_exec.row_dimensions[row].height = 30
+            row += 1
+        row += 1
+        ws_exec.merge_cells(f'A{row}:C{row}')
+        ws_exec[f'A{row}'].value = "📈 TAUX DE RÉUSSITE"
+        ws_exec[f'A{row}'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
+        row += 2
+        if total > 0:
+            taux_retenu = (retenus / total) * 100
+            taux_entretien = (entretien / total) * 100
+            taux_rejet = (rejetes / total) * 100
+            ws_exec[f'A{row}'].value = "Taux Retenus"
+            ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
+            ws_exec[f'B{row}'].value = f"{taux_retenu:.1f}%"
+            ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=success_green)
+            ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+            row += 1
+            ws_exec[f'A{row}'].value = "Taux Entretien"
+            ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
+            ws_exec[f'B{row}'].value = f"{taux_entretien:.1f}%"
+            ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=warning_orange)
+            ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+            row += 1
+            ws_exec[f'A{row}'].value = "Taux Rejet"
+            ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
+            ws_exec[f'B{row}'].value = f"{taux_rejet:.1f}%"
+            ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=danger_red)
+            ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+        ws_exec.column_dimensions['A'].width = 25
+        ws_exec.column_dimensions['B'].width = 15
+        ws_exec.column_dimensions['C'].width = 15
+        ws_exec.column_dimensions['D'].width = 15
+        ws_exec.column_dimensions['E'].width = 15
+        ws = wb.create_sheet("Liste Candidats")
+        ws.sheet_view.showGridLines = False
+        headers = ["Rang", "N° Dossier", "Candidat", "Email", "Téléphone", "Poste", "Statut", "Score", "Décision", "Synthèse", "Points Forts", "Points Vigilance"]
+        col_widths = [8, 12, 25, 28, 18, 30, 15, 10, 25, 45, 40, 40]
         for col, header in enumerate(headers, 1):
             cell = ws.cell(row=1, column=col, value=header)
-            cell.font = Font(bold=True, size=11, color="FFFFFF", name="Segoe UI")
-            cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.font = Font(bold=True, size=11, color="FFFFFF", name="Calibri")
+            cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             ws.column_dimensions[get_column_letter(col)].width = col_widths[col-1]
-        ws.row_dimensions[1].height = 30
+        ws.row_dimensions[1].height = 35
         row_idx = 2
         for rank, c in enumerate(sorted_candidats, 1):
             analyse_details = c.get('analyse_details_parsed', {})
@@ -1702,73 +1859,116 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             if statut == "retenu": statut_visual = "[RETENU]"
             elif statut == "entretien": statut_visual = "[ENTRETIEN]"
             elif statut == "rejete": statut_visual = "[REJETE]"
-            motif_parts = []
-            if flags_elim: motif_parts.append(f"ELIMINATOIRE: {', '.join(flags_elim[:2])}")
-            if points_vigilance: motif_parts.append(f"VIGILANCE: {', '.join(points_vigilance[:2])}")
-            if points_forts: motif_parts.append(f"FORTS: {', '.join(points_forts[:2])}")
-            motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
             try:
                 score = float(c.get('score', 0))
             except:
                 score = 0.0
             row_data = [
                 rank, c.get('numero_dossier', ''), f"{c.get('nom', '')} {c.get('prenom', '')}",
-                c.get('email', ''), c.get('poste', ''), statut_visual, score,
-                c.get('decision', ''), synthese[:200] + "..." if len(synthese) > 200 else synthese, motif
+                c.get('email', ''), c.get('telephone', ''), c.get('poste', ''),
+                statut_visual, score, c.get('decision', ''),
+                synthese[:300] + "..." if len(synthese) > 300 else synthese,
+                " | ".join(points_forts[:3]) if points_forts else "",
+                " | ".join(points_vigilance[:3]) if points_vigilance else ""
             ]
             for col_idx, val in enumerate(row_data, 1):
                 cell = ws.cell(row=row_idx, column=col_idx, value=val)
-                cell.font = Font(color=text_white, name="Segoe UI", size=10)
+                cell.font = Font(color=dark_gray, name="Calibri", size=10)
                 cell.alignment = Alignment(vertical="center", wrap_text=True)
-                if col_idx == 6:
+                if col_idx == 7:
                     if "RETENU" in statut_visual:
-                        cell.fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
-                        cell.font = Font(color="10B981", bold=True, name="Segoe UI")
+                        cell.fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid")
+                        cell.font = Font(color=success_green, bold=True, name="Calibri")
                     elif "ENTRETIEN" in statut_visual:
-                        cell.fill = PatternFill(start_color="78350F", end_color="78350F", fill_type="solid")
-                        cell.font = Font(color="F59E0B", bold=True, name="Segoe UI")
+                        cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+                        cell.font = Font(color=warning_orange, bold=True, name="Calibri")
                     elif "REJETE" in statut_visual:
-                        cell.fill = PatternFill(start_color="7F1D1D", end_color="7F1D1D", fill_type="solid")
-                        cell.font = Font(color="EF4444", bold=True, name="Segoe UI")
+                        cell.fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+                        cell.font = Font(color=danger_red, bold=True, name="Calibri")
                     else:
-                        cell.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
-                        cell.font = Font(color="3B82F6", bold=True, name="Segoe UI")
-                if col_idx in [1, 2, 7]:
+                        cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+                        cell.font = Font(color=accent_blue, bold=True, name="Calibri")
+                if col_idx == 8:
+                    if score >= 11:
+                        cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
+                    elif score >= 7:
+                        cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
+                    else:
+                        cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-            ws.row_dimensions[row_idx].height = 35
+                if col_idx in [1, 2]:
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+            ws.row_dimensions[row_idx].height = 45
             row_idx += 1
+        ws.auto_filter.ref = f"A1:L{row_idx-1}"
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
-        for row in ws_stats.iter_rows(min_row=1, max_row=20, min_col=1, max_col=4):
-            for cell in row:
-                cell.fill = PatternFill(start_color=bg_dark, end_color=bg_dark, fill_type="solid")
-        title_cell = ws_stats.cell(row=1, column=1, value="TABLEAU DE BORD")
-        title_cell.font = Font(bold=True, size=18, color=accent_blue, name="Segoe UI")
-        ws_stats.merge_cells(start_row=1, start_column=1, end_row=1, end_column=4)
-        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_stats.merge_cells('A1:D1')
+        ws_stats['A1'].value = "ANALYSE STATISTIQUE"
+        ws_stats['A1'].font = Font(bold=True, size=16, color=primary_blue, name="Calibri")
+        ws_stats['A1'].alignment = Alignment(horizontal="center", vertical="center")
+        ws_stats.row_dimensions[1].height = 35
+        row = 3
+        ws_stats[f'A{row}'].value = "RÉPARTITION PAR STATUT"
+        ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
+        row += 1
         stats_data = [
-            ["Total Candidats", len(sorted_candidats)],
-            ["Retenus", sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')],
-            ["Entretien", sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')],
-            ["Rejetés", sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')],
-            ["En attente", sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')],
+            ("Statut", "Nombre", "Pourcentage"),
+            ("Retenus", retenus, f"{(retenus/total*100):.1f}%" if total > 0 else "0%"),
+            ("En Entretien", entretien, f"{(entretien/total*100):.1f}%" if total > 0 else "0%"),
+            ("Rejetés", rejetes, f"{(rejetes/total*100):.1f}%" if total > 0 else "0%"),
+            ("En Attente", en_attente, f"{(en_attente/total*100):.1f}%" if total > 0 else "0%"),
+            ("TOTAL", total, "100%")
         ]
-        for i, (label, val) in enumerate(stats_data, 3):
-            cell_label = ws_stats.cell(row=i, column=1, value=label)
-            cell_label.font = Font(bold=True, color=text_white, name="Segoe UI")
-            cell_label.fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
-            cell_val = ws_stats.cell(row=i, column=2, value=val)
-            cell_val.font = Font(bold=True, color=accent_blue, name="Segoe UI", size=12)
-            cell_val.alignment = Alignment(horizontal="center")
-            cell_val.fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
-        ws_stats.column_dimensions['A'].width = 25
+        for i, (label, val, pct) in enumerate(stats_data):
+            ws_stats[f'A{row+i}'].value = label
+            ws_stats[f'B{row+i}'].value = val
+            ws_stats[f'C{row+i}'].value = pct
+            if i == 0:
+                for col in ['A', 'B', 'C']:
+                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color="FFFFFF")
+                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+            elif i == len(stats_data) - 1:
+                for col in ['A', 'B', 'C']:
+                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color=primary_blue)
+                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            ws_stats[f'A{row+i}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{row+i}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{row+i}'].alignment = Alignment(horizontal="center")
+        row += len(stats_data) + 2
+        ws_stats[f'A{row}'].value = "RÉPARTITION PAR POSTE"
+        ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
+        row += 1
+        poste_counts = {}
+        for c in sorted_candidats:
+            poste = c.get('poste', 'Inconnu')
+            poste_counts[poste] = poste_counts.get(poste, 0) + 1
+        ws_stats[f'A{row}'].value = "Poste"
+        ws_stats[f'B{row}'].value = "Nombre"
+        ws_stats[f'C{row}'].value = "Pourcentage"
+        for col in ['A', 'B', 'C']:
+            ws_stats[f'{col}{row}'].font = Font(bold=True, color="FFFFFF")
+            ws_stats[f'{col}{row}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        row += 1
+        for poste, count in sorted(poste_counts.items(), key=lambda x: -x[1]):
+            ws_stats[f'A{row}'].value = poste
+            ws_stats[f'B{row}'].value = count
+            ws_stats[f'C{row}'].value = f"{(count/total*100):.1f}%" if total > 0 else "0%"
+            ws_stats[f'A{row}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{row}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{row}'].alignment = Alignment(horizontal="center")
+            row += 1
+        ws_stats.column_dimensions['A'].width = 35
         ws_stats.column_dimensions['B'].width = 15
+        ws_stats.column_dimensions['C'].width = 15
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
         return buf
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
+        import traceback
+        traceback.print_exc()
         return None
 def generate_csv_report_enhanced(candidats, poste_filter=""):
     sorted_candidats = sort_candidats(candidats)
@@ -2007,7 +2207,6 @@ def login():
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
     try:
-        # 🔐 Vérification de la clé API X-API-KEY
         if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY:
             return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
         nom = (request.form.get('nom') or '').strip()
