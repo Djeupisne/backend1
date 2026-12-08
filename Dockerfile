@@ -17,5 +17,12 @@ COPY . .
 ENV PORT 10000
 EXPOSE 10000
 
-# ✅ Timeout 600s + keep-alive intégré dans server.py
-CMD gunicorn --bind 0.0.0.0:$PORT --timeout 600 --workers 1 --threads 4 server:app
+# ✅ 1 worker + 2 threads + max_requests=50 pour libérer la mémoire périodiquement
+CMD gunicorn --bind 0.0.0.0:$PORT \
+    --timeout 600 \
+    --workers 1 \
+    --threads 2 \
+    --max-requests 50 \
+    --max-requests-jitter 10 \
+    --worker-class gthread \
+    server:app
