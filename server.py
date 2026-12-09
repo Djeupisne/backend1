@@ -6,12 +6,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
 import logging
-
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('pdfminer').setLevel(logging.WARNING)
 logging.getLogger('pdfplumber').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
-
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -166,7 +164,7 @@ IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
-
+    
     # === TIER 1 : Google Gemini (gratuit, stable, rapide) ===
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
@@ -258,7 +256,6 @@ def initialize_ia_clients():
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
 
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
-
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
         _MODEL = ACTIVE_MODELS[0]["model"]
@@ -310,7 +307,6 @@ _ZIP_JOBS_MAX_AGE_SECONDS = 3600
 _ZIP_MAX_WORKERS = int(os.getenv("ZIP_MAX_WORKERS", "25"))
 
 app = Flask(__name__)
-
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
     "https://backend1-1-lwnw.onrender.com",
@@ -318,7 +314,6 @@ ALLOWED_ORIGINS = [
     "http://localhost:5000",
     "http://localhost:3000"
 ]
-
 CORS(app, resources={
     r"/api/*": {
         "origins": ALLOWED_ORIGINS,
@@ -390,7 +385,6 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
         return None
     try:
         file_bytes = file_obj.read()
-        
         # ✅ DÉTECTION FIABLE DU TYPE MIME (3 niveaux de fallback)
         if not content_type or content_type == "application/octet-stream":
             # Niveau 1 : deviner via le module mimetypes (stdlib Python)
@@ -409,7 +403,6 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
                 content_type = mime_map.get(ext, 'application/octet-stream')
         
         logger.info(f"📤 Upload {blob_name} avec MIME: {content_type}")
-        
         supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
             blob_name,
             file_bytes,
@@ -487,10 +480,13 @@ def send_email(to_email, subject, body):
     smtp_from = os.getenv('SMTP_FROM', 'RecrutBank RH <oualoumidjeupisne@gmail.com>')
     if not brevo_api_key:
         return False
+    
     match = _re.search(r'<(.+?)>', smtp_from)
     sender_email = match.group(1) if match else smtp_from
     sender_name = smtp_from.split('<')[0].strip() if '<' in smtp_from else 'RecrutBank RH'
+    
     html_content = f"""<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;"><div style="max-width: 600px; margin: 0 auto; padding: 20px;">{body.replace(chr(10), '<br>')}</div></body></html>"""
+    
     url = "https://api.brevo.com/v3/smtp/email"
     headers = {"api-key": brevo_api_key, "Content-Type": "application/json", "Accept": "application/json"}
     payload = {
@@ -534,6 +530,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
         logger.warning(f"PDF trop volumineux: {filename}")
         return ""
+    
     text = ""
     if PDFPLUMBER_AVAILABLE:
         try:
@@ -551,11 +548,11 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     except Exception as e:
                         logger.warning(f"pdfplumber page {i} erreur: {e}")
                         continue
-                if text.strip() and len(text.strip()) > 50:
-                    return normalize_unicode(text.strip())
+            if text.strip() and len(text.strip()) > 50:
+                return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
-
+    
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
             logger.info(f"🔍 PDF scanné détecté, OCR mémoire-safe pour {filename}")
@@ -564,6 +561,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 page_count = pdf2image.pdfinfo_from_bytes(file_bytes)["Pages"]
             except Exception:
                 page_count = 1
+            
             total_pages = min(page_count, 3)
             ocr_text = ""
             for i in range(total_pages):
@@ -602,6 +600,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     except Exception:
                         pass
                     gc.collect()
+            
             if ocr_text.strip() and len(ocr_text.strip()) > 50:
                 logger.info(f"✅ OCR réussi pour {filename}: {len(ocr_text.strip())} caracteres")
                 return normalize_unicode(ocr_text.strip())
@@ -629,6 +628,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
+    
     return text.strip() if text.strip() else ""
 
 def extract_text_from_docx_robust(file_bytes):
@@ -650,6 +650,7 @@ def extract_text_from_docx_robust(file_bytes):
                         cells.append(ct)
                 if cells:
                     parts.append(" | ".join(cells))
+        
         result = "\n".join(parts).strip()
         if len(result) > MAX_TEXT_SIZE:
             result = result[:MAX_TEXT_SIZE]
@@ -657,36 +658,38 @@ def extract_text_from_docx_robust(file_bytes):
             return normalize_unicode(result)
     except Exception as e:
         logger.warning(f"DOCX extraction avec python-docx echouee: {e}")
-    try:
-        import struct
-        text = ""
-        for i in range(0, len(file_bytes), 2):
-            if i + 1 < len(file_bytes):
-                try:
-                    char = struct.unpack('<H', file_bytes[i:i+2])[0]
-                    if 32 <= char <= 126 or char in [10, 13]:
-                        text += chr(char)
-                    else:
+        try:
+            import struct
+            text = ""
+            for i in range(0, len(file_bytes), 2):
+                if i + 1 < len(file_bytes):
+                    try:
+                        char = struct.unpack('<H', file_bytes[i:i+2])[0]
+                        if 32 <= char <= 126 or char in [10, 13]:
+                            text += chr(char)
+                        else:
+                            text += ' '
+                    except:
                         text += ' '
+            text = re.sub(r'\s+', ' ', text).strip()
+            if len(text) > 50:
+                return normalize_unicode(text[:MAX_TEXT_SIZE])
+        except:
+            pass
+        
+        try:
+            for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
+                try:
+                    text = file_bytes.decode(encoding, errors='ignore')
+                    text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
+                    text = re.sub(r'\s+', ' ', text).strip()
+                    if len(text) > 50:
+                        return normalize_unicode(text[:MAX_TEXT_SIZE])
                 except:
-                    text += ' '
-        text = re.sub(r'\s+', ' ', text).strip()
-        if len(text) > 50:
-            return normalize_unicode(text[:MAX_TEXT_SIZE])
-    except:
-        pass
-    try:
-        for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
-            try:
-                text = file_bytes.decode(encoding, errors='ignore')
-                text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
-                text = re.sub(r'\s+', ' ', text).strip()
-                if len(text) > 50:
-                    return normalize_unicode(text[:MAX_TEXT_SIZE])
-            except:
-                continue
-    except Exception as e:
-        logger.warning(f"Extraction brute echouee: {e}")
+                    continue
+        except Exception as e:
+            logger.warning(f"Extraction brute echouee: {e}")
+    
     return ""
 
 def extract_text_from_txt(file_bytes):
@@ -700,6 +703,7 @@ def extract_text_from_txt(file_bytes):
             return normalize_unicode(normalize_spaces(text))
         except Exception:
             pass
+    
     for enc in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1', 'utf-16']:
         try:
             text = file_bytes.decode(enc, errors='ignore').strip()
@@ -708,6 +712,7 @@ def extract_text_from_txt(file_bytes):
             return normalize_unicode(normalize_spaces(text))
         except (UnicodeDecodeError, UnicodeError):
             continue
+    
     return ""
 
 def extract_text_robust_from_bytes(file_bytes, filename):
@@ -724,6 +729,7 @@ def extract_text_robust_from_bytes(file_bytes, filename):
     elif ext == 'txt':
         text = extract_text_from_txt(file_bytes)
         logger.info(f"Extraction TXT {filename}: {len(text)} caracteres")
+    
     return text.strip() if text.strip() else ""
 
 def init_recruteur():
@@ -761,11 +767,13 @@ POSTES = [
     "Chef service risques de marche",
     "Chef service reporting reglementaire",
     "Chef de Section Compensation",
-    "Charge(e) d'Administration de Credit"
+    "Charge(e) d'Administration de Credit",
+    "Chargé de Trade Finance"
 ]
 
 POSTES_ACTIFS = [
-    "Chef de Division MRC (Multinationale et Regionale Corporate)"
+    "Chef de Division MRC (Multinationale et Regionale Corporate)",
+    "Chargé de Trade Finance"
 ]
 
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
@@ -1094,6 +1102,69 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
 }
 
 # =====================================================================
+# NOUVEAU POSTE : CHARGÉ DE TRADE FINANCE (Basé sur la grille Ecobank)
+# =====================================================================
+GRILLE["Chargé de Trade Finance"] = {
+    "eliminatoire": [
+        "Aucune experience dans le secteur bancaire ou financier reglemente",
+        "Niveau de diplome inferieur a Bac+3 (Bac+3 minimum requis)",
+        "Moins de 2 ans d'experience professionnelle en Trade Finance ou en operations bancaires",
+        "Aucune connaissance des instruments documentaires (credits documentaires, remises, garanties bancaires)",
+        "Aucune exposition a la reglementation des changes ni aux dispositifs de LCB-FT",
+        "Aucune familiarite avec les outils SWIFT ou les applications bancaires de traitement"
+    ],
+    "a_verifier": [
+        "A traite des credits documentaires (import/export) de bout en bout : ouverture, notification, realisation, cloture",
+        "A gere des remises documentaires et des encaissements internationaux",
+        "A emis et suivi des garanties bancaires (stand-by LC, bid bond, performance bond)",
+        "A controle des dossiers de domiciliation et assure le suivi des apurements (import/export)",
+        "A verifie la conformite aux exigences LCB-FT et applique la reglementation des changes de la CEMAC/BEAC",
+        "A utilise les outils SWIFT (MT 700, MT 760, MT 103) et des systemes bancaires de trade",
+        "A conseille et accompagne une clientele d’entreprises dans des operations de commerce international"
+    ],
+    "signaux_forts": [
+        "Traitement autonome de credits documentaires complexes (multi-banques, confirmes, transferables, stand-by)",
+        "Maitrise averee des regles UCP 600, URDG 758, ISP 98 et Incoterms 2020",
+        "Experience confirmee dans le suivi des apurements et dans la conformite reglementaire aupres de la BEAC",
+        "Connaissance des circuits SWIFT et capacite a traiter operationnellement les MT 700, MT 760 et MT 103",
+        "Sensibilisation aux dispositifs LCB-FT/KYC et au signalement d'anomalies dans un environnement CEMAC",
+        "Resultats concrets : volumes traites, delais de traitement, taux de conformite ou reduction des rejets documentaires",
+        "Certification ICC (CDCS, CSDG) ou CGFT, ou formation specialisee en commerce international",
+        "Connaissance du marche tchadien ou de la zone CEMAC : reglementation locale, partenaires bancaires correspondants",
+        "Exposition aux plateformes bancaires numeriques (portails de trading, OMNI ou equivalent)"
+    ],
+    "points_attention": [
+        "Parcours exclusivement back-office generaliste sans exposition aux operations documentaires",
+        "Profil de gestionnaire de dossiers administratifs, sans maitrise des UCP/URDG ni de l'utilisation de SWIFT",
+        "Experiences tres courtes (< 1 an par poste) ou changements frequents d'etablissements sans progression visible",
+        "CV sans aucun resultat operationnel chiffre : missions decrites sous forme de taches, sans livrables ni indicateurs atteints",
+        "Mobilite sectorielle excessive (hors banque/finance) sans ancrage dans les operations de commerce international",
+        "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"
+    ],
+    "scores_max": {
+        "maitrise_instruments_trade": 3,
+        "connaissance_regles_usances": 2,
+        "conformite_reglementaire": 2,
+        "maitrise_outils_swift": 2,
+        "relation_clientele_entreprises": 2,
+        "coherence_progression_parcours": 2,
+        "qualite_cv_lettre": 1
+    },
+    "regles_metier": [
+        "Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.",
+        "Licence professionnelle ou Master en Techniques Bancaires ou Commerce International : atout significatif.",
+        "Certification ICC (CDCS, CSDG) ou CGFT : tres appreciee.",
+        "Formation specialisee en reglementation des changes de la CEMAC ou en LCB-FT : atout.",
+        "Prestige de l'ecole sans lien direct avec la technicite des operations documentaires : a relativiser.",
+        "Diplomes multiples sans progression vers la specialisation en Trade Finance : a relativiser.",
+        "Niveau Bac+3 non bancaire compensable uniquement par 5+ ans d'experience averee en Trade Finance operationnel."
+    ],
+    "seuils": {"prioritaire": 11, "potentiel": 7},
+    "score_max_total": 14,
+    "description": "Chargé de Trade Finance - Operations de commerce international et instruments documentaires"
+}
+
+# =====================================================================
 # GESTION DYNAMIQUE DES POSTES
 # =====================================================================
 def sync_postes_to_memory():
@@ -1160,9 +1231,11 @@ def resume_interrupted_analyses():
                         to_resume.append(c)
                 except Exception:
                     pass
+        
         if not to_resume:
             logger.info("✅ Aucune analyse interrompue à reprendre")
             return
+        
         logger.info(f"🔄 Reprise de {len(to_resume)} analyse(s) interrompue(s)...")
         for c in to_resume:
             token = c.get('token')
@@ -1187,7 +1260,8 @@ def resume_interrupted_analyses():
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"❌ Erreur resume_interrupted_analyses: {e}")
-    threading.Timer(15, resume_interrupted_analyses).start()
+
+threading.Timer(15, resume_interrupted_analyses).start()
 
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
@@ -1215,6 +1289,7 @@ def save_poste_config():
     data = request.get_json(silent=True)
     if not data:
         return jsonify({'error': 'Données JSON manquantes'}), 400
+    
     poste_name = data.get('poste', '').strip()
     if not poste_name:
         return jsonify({'error': 'Nom du poste requis'}), 400
@@ -1249,6 +1324,7 @@ def save_poste_config():
         'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}),
         'score_max_total': int(data.get('score_max_total', 14))
     }
+    
     try:
         supabase.table('postes_config').upsert(payload).execute()
         sync_postes_to_memory()
@@ -1267,6 +1343,7 @@ def delete_poste_config(poste_name):
         response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
         if response.data and len(response.data) > 0:
             return jsonify({'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'}), 400
+        
         supabase.table('postes_config').delete().eq('poste', poste_name).execute()
         sync_postes_to_memory()
         logger.info(f"✅ Poste supprimé: {poste_name}")
@@ -1288,6 +1365,7 @@ def parse_json_robust(result_text):
         return analyse
     except json.JSONDecodeError as e:
         logger.warning(f"⚠️ Erreur parsing JSON direct: {e}")
+        
         cleaned_text = result_text
         cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
         cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
@@ -1296,12 +1374,14 @@ def parse_json_robust(result_text):
         cleaned_text = re_json.sub(r'\s*```', '', cleaned_text)
         cleaned_text = re_json.sub(r'^[^{]*', '', cleaned_text)
         cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
+        
         try:
             analyse = json.loads(cleaned_text)
             logger.info("✅ JSON parse apres nettoyage")
             return analyse
         except json.JSONDecodeError as e2:
             logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
+            
             json_patterns = [
                 r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?',
                 r'(\{[\s\S]*\})',
@@ -1318,6 +1398,7 @@ def parse_json_robust(result_text):
                                 return parsed
                         except json.JSONDecodeError:
                             continue
+            
             logger.error("❌ Aucun JSON trouve dans la reponse")
             return None
 
@@ -1326,12 +1407,16 @@ def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=N
         s = float(score) if score is not None else 0
     except (ValueError, TypeError):
         s = 0
+    
     if flags_elim and len(flags_elim) > 0:
         return "Rejet - Critere(s) eliminatoire(s) non satisfait(s)"
+    
     if seuils is None:
         seuils = {"prioritaire": 11, "potentiel": 7}
+    
     prioritaire = seuils.get("prioritaire", 11)
     potentiel = seuils.get("potentiel", 7)
+    
     if s >= prioritaire:
         return "Entretien prioritaire"
     elif s >= potentiel:
@@ -1358,6 +1443,7 @@ def sort_candidats(candidats):
             return float(candidat.get('score', 0))
         except (ValueError, TypeError):
             return 0.0
+    
     return sorted(candidats, key=lambda x: (
         statut_order.get(x.get('statut', 'en_attente'), 99),
         -get_score(x)
@@ -1369,9 +1455,11 @@ def sort_candidats(candidats):
 def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, poste):
     if not points_forts:
         return sous_scores, False
+    
     total = sum(sous_scores.values())
     if total > 0:
         return sous_scores, False
+    
     keyword_map = {
         'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'],
         'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'],
@@ -1399,12 +1487,22 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'],
         'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
         'lettre_motivation': ['lettre', 'motivation', 'candidature'],
+        # NOUVEAUX MOTS-CLÉS POUR TRADE FINANCE
+        'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond'],
+        'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances'],
+        'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement'],
+        'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'],
+        'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'],
+        'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'],
+        'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais'],
     }
+    
     corrections = []
     for key in list(sous_scores.keys()):
         max_val = grille.get('scores_max', {}).get(key, 1)
         if max_val <= 0:
             continue
+        
         keywords = keyword_map.get(key, [])
         matched = False
         for pf in points_forts:
@@ -1415,19 +1513,23 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
                     break
             if matched:
                 break
+        
         if matched:
             floor_value = max(1, int((max_val + 2) // 3))
             sous_scores[key] = floor_value
             corrections.append(f"{key}={floor_value}")
+    
     if corrections:
         logger.warning(f"🔧 COHÉRENCE FORCÉE pour {poste}: {', '.join(corrections)}")
         return sous_scores, True
+    
     return sous_scores, False
 
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
     if not grille:
         return None, None
+    
     regles_interpretation = """
 🔴 REGLES D'INTERPRETATION DES POSTES (A RESPECTER ABSOLUMENT) :
 1. "Acting Branch Manager" ou "Chef d'Agence" = CHEF D'AGENCE → MANAGEMENT VALIDE (3/3)
@@ -1457,16 +1559,18 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 1. Les SOUS-SCORES doivent être évalués INDEPENDAMMENT des critères éliminatoires.
 2. Un critère éliminatoire non satisfait NE DOIT JAMAIS forcer les sous-scores à 0.
 3. Si tu détectes un point fort (ex: "management d'équipe", "anglais certifié", "parcours international"),
-le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
+   le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
 4. Exemple CORRECT : "Directeur par intérim" + "trilingue" → management=2, anglais=2, MÊME SI "aucune expérience bancaire".
 5. Exemple INCORRECT (INTERDIT) : points forts détectés mais TOUS les sous-scores = 0.
 6. Les sous-scores reflètent ce que le candidat A, pas ce qu'il n'a pas.
 7. Les flags_eliminatoires reflètent ce qu'il LUI MANQUE.
 8. Les deux informations sont INDEPENDANTES et doivent être cohérentes entre elles.
 """
+    
     scores_max_str = ', '.join(f'"{k}": 0-{v}' for k, v in grille.get('scores_max', {}).items())
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
     seuils_str = f"Entretien prioritaire >= {seuils.get('prioritaire', 11)} | Potentiel >= {seuils.get('potentiel', 7)} | Rejet < {seuils.get('potentiel', 7)}"
+    
     system_prompt = f"""Tu es un consultant senior en recrutement bancaire avec 20 ans d'experience en Afrique centrale et de l'Ouest (CEMAC/UEMOA).
 POSTE ANALYSE : {poste}
 DESCRIPTION : {grille.get('description', 'Poste bancaire')}
@@ -1482,64 +1586,76 @@ REGLES ABSOLUES D'ANALYSE :
 6. Tu utilises le contexte CEMAC/UEMOA (COBAC, BEAC, reglementation locale).
 7. Une interpretation RAISONNABLE est attendue : un profil avec 17 ans d'experience bancaire est senior.
 8. Les postes de management (Acting Branch Manager, Profit Center Manager, Chef de service, Directeur interimaire) sont consideres comme de l'experience manageriale VALIDE.
+
 🔴 CRITERES ELIMINATOIRES (rejet immediat si non satisfaits) :
 {chr(10).join(f"- {c}" for c in grille.get('eliminatoire', []))}
+
 🟠 POINTS A VERIFIER dans le CV :
 {chr(10).join(f"- {c}" for c in grille.get('a_verifier', []))}
+
 🟡 SIGNAUX FORTS - candidat prioritaire :
 {chr(10).join(f"- {c}" for c in grille.get('signaux_forts', []))}
+
 ⚠️ POINTS D'ATTENTION :
 {chr(10).join(f"- {c}" for c in grille.get('points_attention', []))}
+
 📊 GRILLE DE SCORING (MAX {grille.get('score_max_total', 14)}) :
 {chr(10).join(f"- {k}: {v}/max" for k, v in grille.get('scores_max', {}).items())}
+
 🎯 SEUILS D'INTERPRETATION :
 {seuils_str}
+
 REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
+
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
-"flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
-"points_forts": ["liste des points forts avec justifications"],
-"points_vigilance": ["liste des points de vigilance avec justifications"],
-"sous_scores": {{
-{scores_max_str}
-}},
-"synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
-"checklist": {{
-"elim_0": true/false,
-"elim_1": true/false,
-"elim_2": true/false,
-"elim_3": true/false,
-"elim_4": true/false,
-"elim_5": true/false,
-"elim_6": true/false,
-"verif_0": true/false,
-"verif_1": true/false,
-"verif_2": true/false,
-"verif_3": true/false,
-"verif_4": true/false,
-"verif_5": true/false,
-"verif_6": true/false
-}},
-"profils_detectes": {{
-"chef_agence": false,
-"gestionnaire_portefeuille": false,
-"local_corporate": false,
-"mrc_corporate": false,
-"cross_selling": false
-}},
-"banking_years": 0,
-"diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
-"anglais_niveau": "aucun/notions/professionnel/bilingue"
+  "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
+  "points_forts": ["liste des points forts avec justifications"],
+  "points_vigilance": ["liste des points de vigilance avec justifications"],
+  "sous_scores": {{
+    {scores_max_str}
+  }},
+  "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
+  "checklist": {{
+    "elim_0": true/false,
+    "elim_1": true/false,
+    "elim_2": true/false,
+    "elim_3": true/false,
+    "elim_4": true/false,
+    "elim_5": true/false,
+    "elim_6": true/false,
+    "verif_0": true/false,
+    "verif_1": true/false,
+    "verif_2": true/false,
+    "verif_3": true/false,
+    "verif_4": true/false,
+    "verif_5": true/false,
+    "verif_6": true/false
+  }},
+  "profils_detectes": {{
+    "chef_agence": false,
+    "gestionnaire_portefeuille": false,
+    "local_corporate": false,
+    "mrc_corporate": false,
+    "cross_selling": false
+  }},
+  "banking_years": 0,
+  "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
+  "anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
+    
     user_message = f"""=== DOCUMENTS A ANALYSER ===
 CV DU CANDIDAT :
 {cv_text[:12000]}
+
 LETTRE DE MOTIVATION :
 {lettre_text[:3000] if lettre_text else '(Aucune)'}
+
 ATTESTATIONS :
 {''.join(attestation_texts_list)[:3000] if attestation_texts_list else '(Aucune)'}
+
 === INSTRUCTIONS ===
 Analyse strictement selon la grille. Verifie chaque critere eliminatoire.
 Le score_total est la SOMME des sous-scores.
@@ -1550,6 +1666,7 @@ Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'expositio
 ⚠️ RAPPEL COHÉRENCE : Si tu détectes des points forts (management, anglais, international, etc.),
 les sous-scores correspondants DOIVENT être > 0, MÊME si un critère éliminatoire est non satisfait.
 Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés."""
+    
     return system_prompt, user_message
 
 # =====================================================================
@@ -1598,33 +1715,39 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                 }
                 logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
                 response = client.chat.completions.create(**payload)
+                
                 if response is None:
                     logger.warning(f"   ⚠️ Réponse None (tentative {attempt + 1})")
                     if attempt < IA_MAX_RETRIES - 1:
                         time.sleep(2 ** attempt)
-                        continue
+                    continue
                     return None
+                
                 if not hasattr(response, 'choices') or response.choices is None or len(response.choices) == 0:
                     logger.warning(f"   ⚠️ Pas de choices (tentative {attempt + 1})")
                     if attempt < IA_MAX_RETRIES - 1:
                         time.sleep(2 ** attempt)
-                        continue
+                    continue
                     return None
+                
                 if response.choices[0].message is None:
                     logger.warning(f"   ⚠️ Message None (tentative {attempt + 1})")
                     if attempt < IA_MAX_RETRIES - 1:
                         time.sleep(2 ** attempt)
-                        continue
+                    continue
                     return None
+                
                 content = response.choices[0].message.content
                 if not content or len(content.strip()) < 10:
                     logger.warning(f"   ⚠️ Contenu trop court: {len(content) if content else 0} chars (tentative {attempt + 1})")
                     if attempt < IA_MAX_RETRIES - 1:
                         time.sleep(2 ** attempt)
-                        continue
+                    continue
                     return None
+                
                 logger.info(f"   ✅ Réponse valide: {len(content)} caractères")
                 return content
+                
         except Exception as e:
             error_str = str(e).lower()
             logger.warning(f"   ⚠️ Erreur (tentative {attempt + 1}): {e}")
@@ -1655,10 +1778,12 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     if poste not in GRILLE:
         logger.error(f"❌ Poste non trouve dans la grille: {poste}")
         return None
+    
     grille = GRILLE.get(poste, {})
     system_prompt, user_message = build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list)
     if not system_prompt or not user_message:
         return None
+    
     result_text = None
     used_model = None
     for model_config in ACTIVE_MODELS:
@@ -1678,17 +1803,21 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 break
             else:
                 logger.warning(f"⚠️ {model_config['name']} n'a pas retourne de reponse valide")
+    
     if not result_text or len(result_text.strip()) < 50:
         logger.error("❌ Tous les modeles IA ont echoue")
         return None
+    
     logger.info(f"✅ Analyse IA terminee: {len(result_text)} caracteres avec {used_model}")
     analyse = parse_json_robust(result_text)
     if analyse is None:
         logger.error("❌ Echec de l'extraction JSON")
         return None
+    
     sous_scores = analyse.get('sous_scores', {})
     max_scores = grille.get('scores_max', {})
     score_max_total = grille.get('score_max_total', 14)
+    
     for key, max_val in max_scores.items():
         val = sous_scores.get(key, 0)
         try:
@@ -1700,18 +1829,23 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         if val < 0:
             val = 0
         sous_scores[key] = val
+    
     points_forts_raw = analyse.get('points_forts', [])
     flags_elim_raw = analyse.get('flags_eliminatoires', [])
+    
     sous_scores, coherence_applied = enforce_score_consistency(
         sous_scores, points_forts_raw, flags_elim_raw, grille, poste
     )
+    
     score_total = 0
     for key, max_val in max_scores.items():
         score_total += sous_scores.get(key, 0)
     score_total = min(score_max_total, max(0, score_total))
+    
     flags_elim = flags_elim_raw
     if not isinstance(flags_elim, list):
         flags_elim = []
+    
     veritable_eliminatoire = grille.get('eliminatoire', [])
     flags_elim_corriges = []
     for flag in flags_elim:
@@ -1722,6 +1856,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 flags_elim_corriges.append(flag)
                 break
     flags_elim = flags_elim_corriges
+    
     checklist = analyse.get('checklist', {})
     if not checklist or len(checklist) == 0:
         keys_list = list(max_scores.keys())
@@ -1733,12 +1868,15 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
                 checklist[f"verif_{i}"] = sous_scores.get(keys_list[i], 0) >= 1
             else:
                 checklist[f"verif_{i}"] = False
+    
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
     decision = get_recommandation_from_score(score_total, flags_elim, score_max_total, seuils)
     statut = get_statut_from_decision(decision, flags_elim)
+    
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
+    
     result = {
         'poste': poste,
         'score': score_total,
@@ -1800,11 +1938,13 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_auto_date": datetime.datetime.now().isoformat()
                 }).eq('token', token).execute()
             return
+        
         if isinstance(attestation_filenames, str):
             try:
                 attestation_filenames = json.loads(attestation_filenames) if attestation_filenames else []
             except Exception:
                 attestation_filenames = [attestation_filenames] if attestation_filenames else []
+        
         cv_text = ""
         if cv_filename:
             cv_bytes = download_file_from_supabase_robust(cv_filename)
@@ -1813,6 +1953,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 if len(cv_text) > MAX_TEXT_SIZE:
                     cv_text = cv_text[:MAX_TEXT_SIZE]
                 logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
+        
         if not cv_text or len(cv_text.strip()) < 30:
             logger.warning(f"CV manquant ou vide pour {token}")
             if supabase:
@@ -1823,6 +1964,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_status": "error"
                 }).eq('token', token).execute()
             return
+        
         lm_text = ""
         if lettre_filename:
             lm_bytes = download_file_from_supabase_robust(lettre_filename)
@@ -1831,6 +1973,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 if len(lm_text) > MAX_TEXT_SIZE:
                     lm_text = lm_text[:MAX_TEXT_SIZE]
                 logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
+        
         att_texts = []
         for fn in (attestation_filenames or []):
             if fn:
@@ -1841,6 +1984,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                         t = t[:MAX_TEXT_SIZE]
                     if t:
                         att_texts.append(t)
+        
         if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
             logger.error("❌ Aucun modele IA disponible - impossible d'analyser")
             if supabase:
@@ -1851,6 +1995,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_status": "error"
                 }).eq('token', token).execute()
             return
+        
         if supabase:
             try:
                 supabase.table('candidats').update({
@@ -1860,6 +2005,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 logger.info(f"📝 Statut 'analyzing' sauvegardé pour {token}")
             except Exception as e:
                 logger.warning(f"⚠️ Sauvegarde statut 'analyzing' échouée (non bloquant): {e}")
+        
         result = analyze_cv_with_ia_only(cv_text, lm_text, att_texts, poste)
         if not result:
             logger.error(f"❌ Analyse IA echouee pour {token} (tous les modeles)")
@@ -1869,6 +2015,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                     "analyse_error": "L'analyse IA a echoue avec tous les modeles"
                 }).eq('token', token).execute()
             return
+        
         score = result.get('score', 0)
         score_max = result.get('score_max', 14)
         decision = result.get('decision', 'Rejet')
@@ -1881,6 +2028,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         points_vigilance = result.get('points_vigilance', [])
         synthese = result.get('synthese', '')
         analyse_details = result.get('analyse_details', {})
+        
         if supabase:
             update_data = {
                 "score": str(score),
@@ -1894,9 +2042,11 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 "checklist": json.dumps(checklist, ensure_ascii=False)
             }
             supabase.table('candidats').update(update_data).eq('token', token).execute()
-        model_used = analyse_details.get('model_used', 'Inconnu')
-        coherence_flag = " [COHÉRENCE FORCÉE]" if score_breakdown.get('coherence_applied') else ""
-        logger.info(f"[{decision}] Score {token}: {score}/{score_max} → statut: {statut} (modele: {model_used}, flags: {len(flags_elim)}){coherence_flag}")
+            
+            model_used = analyse_details.get('model_used', 'Inconnu')
+            coherence_flag = " [COHÉRENCE FORCÉE]" if score_breakdown.get('coherence_applied') else ""
+            logger.info(f"[{decision}] Score {token}: {score}/{score_max} → statut: {statut} (modele: {model_used}, flags: {len(flags_elim)}){coherence_flag}")
+            
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -1922,6 +2072,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_exec = wb.active
         ws_exec.title = "Résumé Exécutif"
         ws_exec.sheet_view.showGridLines = False
+        
         primary_blue = "1E3A8A"
         accent_blue = "3B82F6"
         success_green = "10B981"
@@ -1929,6 +2080,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         danger_red = "EF4444"
         dark_gray = "1E293B"
         light_gray = "F8FAFC"
+        
         ws_exec.merge_cells('A1:H1')
         title_cell = ws_exec['A1']
         title_cell.value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXÉCUTIF"
@@ -1936,6 +2088,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         title_cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
         title_cell.alignment = Alignment(horizontal="center", vertical="center")
         ws_exec.row_dimensions[1].height = 40
+        
         ws_exec.merge_cells('A2:H2')
         date_cell = ws_exec['A2']
         date_cell.value = f"Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')} | Poste: {poste_filter if poste_filter else 'Tous les postes'}"
@@ -1943,15 +2096,18 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         date_cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
         date_cell.alignment = Alignment(horizontal="center", vertical="center")
         ws_exec.row_dimensions[2].height = 25
+        
         total = len(sorted_candidats)
         retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
         entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
         rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
         en_attente = sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')
+        
         ws_exec.merge_cells('A4:B4')
         ws_exec['A4'].value = "📊 INDICATEURS CLÉS"
         ws_exec['A4'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
         ws_exec['A4'].alignment = Alignment(horizontal="left", vertical="center")
+        
         kpi_data = [
             ("Total Candidatures", total, primary_blue),
             ("Retenus (Shortlist)", retenus, success_green),
@@ -1966,6 +2122,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_exec[f'A{row}'].font = Font(bold=True, size=12, color=dark_gray, name="Calibri")
             ws_exec[f'A{row}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
             ws_exec[f'A{row}'].alignment = Alignment(horizontal="left", vertical="center")
+            
             ws_exec.merge_cells(f'D{row}:E{row}')
             ws_exec[f'D{row}'].value = value
             ws_exec[f'D{row}'].font = Font(bold=True, size=16, color=color, name="Calibri")
@@ -1973,41 +2130,49 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_exec[f'D{row}'].alignment = Alignment(horizontal="center", vertical="center")
             ws_exec.row_dimensions[row].height = 30
             row += 1
+        
         row += 1
         ws_exec.merge_cells(f'A{row}:C{row}')
         ws_exec[f'A{row}'].value = "📈 TAUX DE RÉUSSITE"
         ws_exec[f'A{row}'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
         row += 2
+        
         if total > 0:
             taux_retenu = (retenus / total) * 100
             taux_entretien = (entretien / total) * 100
             taux_rejet = (rejetes / total) * 100
+            
             ws_exec[f'A{row}'].value = "Taux Retenus"
             ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
             ws_exec[f'B{row}'].value = f"{taux_retenu:.1f}%"
             ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=success_green)
             ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
             row += 1
+            
             ws_exec[f'A{row}'].value = "Taux Entretien"
             ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
             ws_exec[f'B{row}'].value = f"{taux_entretien:.1f}%"
             ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=warning_orange)
             ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
             row += 1
+            
             ws_exec[f'A{row}'].value = "Taux Rejet"
             ws_exec[f'A{row}'].font = Font(bold=True, size=11, color=dark_gray)
             ws_exec[f'B{row}'].value = f"{taux_rejet:.1f}%"
             ws_exec[f'B{row}'].font = Font(bold=True, size=14, color=danger_red)
             ws_exec[f'B{row}'].alignment = Alignment(horizontal="center")
+        
         ws_exec.column_dimensions['A'].width = 25
         ws_exec.column_dimensions['B'].width = 15
         ws_exec.column_dimensions['C'].width = 15
         ws_exec.column_dimensions['D'].width = 15
         ws_exec.column_dimensions['E'].width = 15
+        
         ws = wb.create_sheet("Liste Candidats")
         ws.sheet_view.showGridLines = False
         headers = ["Rang", "N° Dossier", "Candidat", "Email", "Téléphone", "Poste", "Statut", "Score", "Décision", "Synthèse", "Points Forts", "Points Vigilance"]
         col_widths = [8, 12, 25, 28, 18, 30, 15, 10, 25, 45, 40, 40]
+        
         for col, header in enumerate(headers, 1):
             cell = ws.cell(row=1, column=col, value=header)
             cell.font = Font(bold=True, size=11, color="FFFFFF", name="Calibri")
@@ -2015,6 +2180,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             ws.column_dimensions[get_column_letter(col)].width = col_widths[col-1]
         ws.row_dimensions[1].height = 35
+        
         row_idx = 2
         for rank, c in enumerate(sorted_candidats, 1):
             analyse_details = c.get('analyse_details_parsed', {})
@@ -2023,15 +2189,18 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             points_vigilance = analyse_details.get('points_vigilance', []) or score_breakdown.get('points_vigilance', [])
             synthese = analyse_details.get('synthese_recruteur', '') or c.get('synthese', '')
             flags_elim = analyse_details.get('flags_eliminatoires', [])
+            
             statut = c.get('statut', 'en_attente')
             statut_visual = "[EN ATTENTE]"
             if statut == "retenu": statut_visual = "[RETENU]"
             elif statut == "entretien": statut_visual = "[ENTRETIEN]"
             elif statut == "rejete": statut_visual = "[REJETE]"
+            
             try:
                 score = float(c.get('score', 0))
             except:
                 score = 0.0
+            
             row_data = [
                 rank, c.get('numero_dossier', ''), f"{c.get('nom', '')} {c.get('prenom', '')}",
                 c.get('email', ''), c.get('telephone', ''), c.get('poste', ''),
@@ -2040,10 +2209,12 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                 " | ".join(points_forts[:3]) if points_forts else "",
                 " | ".join(points_vigilance[:3]) if points_vigilance else ""
             ]
+            
             for col_idx, val in enumerate(row_data, 1):
                 cell = ws.cell(row=row_idx, column=col_idx, value=val)
                 cell.font = Font(color=dark_gray, name="Calibri", size=10)
                 cell.alignment = Alignment(vertical="center", wrap_text=True)
+                
                 if col_idx == 7:
                     if "RETENU" in statut_visual:
                         cell.fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid")
@@ -2057,6 +2228,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                     else:
                         cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
                         cell.font = Font(color=accent_blue, bold=True, name="Calibri")
+                
                 if col_idx == 8:
                     if score >= 11:
                         cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
@@ -2065,11 +2237,15 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                     else:
                         cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
                     cell.alignment = Alignment(horizontal="center", vertical="center")
+                
                 if col_idx in [1, 2]:
                     cell.alignment = Alignment(horizontal="center", vertical="center")
+            
             ws.row_dimensions[row_idx].height = 45
             row_idx += 1
+        
         ws.auto_filter.ref = f"A1:L{row_idx-1}"
+        
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
         ws_stats.merge_cells('A1:D1')
@@ -2077,10 +2253,12 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_stats['A1'].font = Font(bold=True, size=16, color=primary_blue, name="Calibri")
         ws_stats['A1'].alignment = Alignment(horizontal="center", vertical="center")
         ws_stats.row_dimensions[1].height = 35
+        
         row = 3
         ws_stats[f'A{row}'].value = "RÉPARTITION PAR STATUT"
         ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
         row += 1
+        
         stats_data = [
             ("Statut", "Nombre", "Pourcentage"),
             ("Retenus", retenus, f"{(retenus/total*100):.1f}%" if total > 0 else "0%"),
@@ -2101,17 +2279,16 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                 for col in ['A', 'B', 'C']:
                     ws_stats[f'{col}{row+i}'].font = Font(bold=True, color=primary_blue)
                     ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            
             ws_stats[f'A{row+i}'].alignment = Alignment(horizontal="left")
             ws_stats[f'B{row+i}'].alignment = Alignment(horizontal="center")
             ws_stats[f'C{row+i}'].alignment = Alignment(horizontal="center")
+        
         row += len(stats_data) + 2
         ws_stats[f'A{row}'].value = "RÉPARTITION PAR POSTE"
         ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
         row += 1
-        poste_counts = {}
-        for c in sorted_candidats:
-            poste = c.get('poste', 'Inconnu')
-            poste_counts[poste] = poste_counts.get(poste, 0) + 1
+        
         ws_stats[f'A{row}'].value = "Poste"
         ws_stats[f'B{row}'].value = "Nombre"
         ws_stats[f'C{row}'].value = "Pourcentage"
@@ -2119,6 +2296,12 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'{col}{row}'].font = Font(bold=True, color="FFFFFF")
             ws_stats[f'{col}{row}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
         row += 1
+        
+        poste_counts = {}
+        for c in sorted_candidats:
+            poste = c.get('poste', 'Inconnu')
+            poste_counts[poste] = poste_counts.get(poste, 0) + 1
+        
         for poste, count in sorted(poste_counts.items(), key=lambda x: -x[1]):
             ws_stats[f'A{row}'].value = poste
             ws_stats[f'B{row}'].value = count
@@ -2127,9 +2310,11 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'B{row}'].alignment = Alignment(horizontal="center")
             ws_stats[f'C{row}'].alignment = Alignment(horizontal="center")
             row += 1
+        
         ws_stats.column_dimensions['A'].width = 35
         ws_stats.column_dimensions['B'].width = 15
         ws_stats.column_dimensions['C'].width = 15
+        
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
@@ -2146,28 +2331,34 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
     writer = csv.writer(output, delimiter=';', quoting=csv.QUOTE_MINIMAL)
     headers = ["Rang", "N° Dossier", "Nom", "Prénom", "Email", "Téléphone", "Poste", "Statut", "Score", "Décision", "Synthèse", "Motifs"]
     writer.writerow(headers)
+    
     for rank, c in enumerate(sorted_candidats, 1):
         analyse_details = c.get('analyse_details_parsed', {})
         points_forts = analyse_details.get('points_forts', [])
         points_vigilance = analyse_details.get('points_vigilance', [])
         synthese = analyse_details.get('synthese_recruteur', '')
         flags_elim = analyse_details.get('flags_eliminatoires', [])
+        
         statut = c.get('statut', 'en_attente')
         statut_visual = "[EN ATTENTE]"
         if statut == "retenu": statut_visual = "[RETENU]"
         elif statut == "entretien": statut_visual = "[ENTRETIEN]"
         elif statut == "rejete": statut_visual = "[REJETE]"
+        
         motif_parts = []
         if flags_elim: motif_parts.append(f"ELIMINATOIRE: {', '.join(flags_elim[:2])}")
         if points_vigilance: motif_parts.append(f"VIGILANCE: {', '.join(points_vigilance[:2])}")
         if points_forts: motif_parts.append(f"FORTS: {', '.join(points_forts[:2])}")
         motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
+        
         synthese_courte = (synthese[:150] + "...") if len(synthese) > 150 else synthese
+        
         writer.writerow([
             rank, c.get('numero_dossier', ''), c.get('nom', ''), c.get('prenom', ''),
             c.get('email', ''), c.get('telephone', ''), c.get('poste', ''),
             statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif
         ])
+    
     return output.getvalue()
 
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
@@ -2178,23 +2369,28 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
         buf = io.BytesIO()
         doc = SimpleDocTemplate(buf, pagesize=landscape(A4), rightMargin=1.0*cm, leftMargin=1.0*cm, topMargin=1.5*cm, bottomMargin=1.5*cm)
         styles = getSampleStyleSheet()
+        
         title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=20, textColor=colors.HexColor('#3B82F6'), alignment=TA_CENTER, spaceAfter=4, fontName='Helvetica-Bold')
         subtitle_style = ParagraphStyle('CustomSubtitle', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#64748B'), alignment=TA_CENTER, spaceAfter=15)
         header_style = ParagraphStyle('CustomHeader', parent=styles['Normal'], fontSize=8, textColor=colors.whitesmoke, alignment=TA_CENTER, backColor=colors.HexColor('#1E293B'), fontName='Helvetica-Bold')
         cell_style = ParagraphStyle('CustomCell', parent=styles['Normal'], fontSize=7, alignment=TA_LEFT, leading=9)
         cell_center = ParagraphStyle('CustomCellCenter', parent=styles['Normal'], fontSize=7, alignment=TA_CENTER, leading=9)
         stats_style = ParagraphStyle('StatsStyle', parent=styles['Normal'], fontSize=10, alignment=TA_CENTER, textColor=colors.HexColor('#1E293B'), fontName='Helvetica-Bold')
+        
         story = []
         story.append(Paragraph("RAPPORT DE CANDIDATURES", title_style))
         story.append(Paragraph(f"Poste: {poste_filter if poste_filter else 'Tous les postes'} | Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')}", subtitle_style))
+        
         total = len(sorted_candidats)
         retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
         entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
         rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
         en_attente = sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')
+        
         stats_text = f"<b>Total:</b> {total}   |   <b>Retenus:</b> {retenus}   |   <b>Entretien:</b> {entretien}   |   <b>En attente:</b> {en_attente}   |   <b>Rejetés:</b> {rejetes}"
         story.append(Paragraph(stats_text, stats_style))
         story.append(Spacer(1, 0.5*cm))
+        
         if not sorted_candidats:
             story.append(Paragraph("Aucun candidat trouvé.", styles['Normal']))
         else:
@@ -2215,9 +2411,11 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
                     score = float(c.get('score', 0))
                 except:
                     score = 0.0
+                
                 analyse_details = c.get('analyse_details_parsed', {})
                 synthese = analyse_details.get('synthese_recruteur', '')
                 flags_elim = analyse_details.get('flags_eliminatoires', [])
+                
                 if statut == 'retenu':
                     statut_text = '<font color="#10B981"><b>[RETENU]</b></font>'
                 elif statut == 'entretien':
@@ -2226,11 +2424,14 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
                     statut_text = '<font color="#EF4444"><b>[REJETE]</b></font>'
                 else:
                     statut_text = '<font color="#3B82F6">[EN ATTENTE]</font>'
+                
                 if score >= 11: score_color = "#10B981"
                 elif score >= 7: score_color = "#F59E0B"
                 else: score_color = "#EF4444"
+                
                 motif_court = synthese[:150] + "..." if len(synthese) > 150 else synthese
                 if flags_elim: motif_court = "ELIMINATOIRE: " + flags_elim[0] + " | " + motif_court
+                
                 data.append([
                     Paragraph(str(rank), cell_center),
                     Paragraph(str(c.get('numero_dossier', '')), cell_center),
@@ -2242,6 +2443,7 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
                     Paragraph(motif_court, cell_style)
                 ])
                 rank += 1
+            
             col_widths = [1.2*cm, 1.5*cm, 2.8*cm, 2.8*cm, 4.0*cm, 2.5*cm, 1.5*cm, 7.5*cm]
             table = Table(data, colWidths=col_widths, repeatRows=1)
             table.setStyle(TableStyle([
@@ -2258,6 +2460,7 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
             story.append(table)
             story.append(Spacer(1, 0.3*cm))
             story.append(Paragraph(f"<b>Total:</b> {len(sorted_candidats)} candidat(s)", styles['Normal']))
+        
         doc.build(story)
         buf.seek(0)
         return buf
@@ -2272,33 +2475,42 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
         from docx.shared import Pt, Inches, RGBColor
         from docx.enum.text import WD_ALIGN_PARAGRAPH
         from docx.oxml.ns import qn
+        
         sorted_candidats = sort_candidats(candidats)
         doc = Document()
+        
         style = doc.styles['Normal']
         font = style.font
         font.name = 'Segoe UI'
         font.size = Pt(10)
+        
         title = doc.add_heading('RAPPORT DE CANDIDATURES', 0)
         title.alignment = WD_ALIGN_PARAGRAPH.CENTER
         for run in title.runs:
             run.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
+            
         subtitle = doc.add_paragraph(f"Poste: {poste_filter if poste_filter else 'Tous les postes'} | Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')}")
         subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
         subtitle.runs[0].font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+        
         total = len(sorted_candidats)
         retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
         entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
         rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
         en_attente = sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')
+        
         stats_para = doc.add_paragraph()
         stats_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = stats_para.add_run(f"Total: {total} | Retenus: {retenus} | Entretien: {entretien} | En attente: {en_attente} | Rejetés: {rejetes}")
         run.bold = True
+        
         doc.add_paragraph()
+        
         table = doc.add_table(rows=1, cols=7)
         table.style = 'Table Grid'
         hdr_cells = table.rows[0].cells
         headers = ['Rang', 'N°', 'Candidat', 'Poste', 'Statut', 'Score', 'Synthèse']
+        
         for i, header in enumerate(headers):
             hdr_cells[i].text = header
             for paragraph in hdr_cells[i].paragraphs:
@@ -2306,28 +2518,35 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
                     run.bold = True
                     run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
                 paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            
             from docx.oxml import OxmlElement
             shading = OxmlElement('w:shd')
             shading.set(qn('w:fill'), '1E293B')
             hdr_cells[i]._tc.get_or_add_tcPr().append(shading)
+        
         for rank, c in enumerate(sorted_candidats[:100], 1):
             row_cells = table.add_row().cells
             analyse_details = c.get('analyse_details_parsed', {})
             synthese = analyse_details.get('synthese_recruteur', '')[:100]
+            
             row_cells[0].text = str(rank)
             row_cells[1].text = str(c.get('numero_dossier', ''))
             row_cells[2].text = f"{c.get('nom', '')} {c.get('prenom', '')}"
             row_cells[3].text = str(c.get('poste', ''))[:30]
+            
             statut = c.get('statut', 'en_attente')
             if statut == 'retenu': row_cells[4].text = '[RETENU]'
             elif statut == 'entretien': row_cells[4].text = '[ENTRETIEN]'
             elif statut == 'rejete': row_cells[4].text = '[REJETE]'
             else: row_cells[4].text = '[EN ATTENTE]'
+            
             try:
                 row_cells[5].text = f"{float(c.get('score', 0)):.1f}"
             except:
                 row_cells[5].text = '0'
+                
             row_cells[6].text = synthese
+        
         buf = io.BytesIO()
         doc.save(buf)
         buf.seek(0)
@@ -2361,9 +2580,11 @@ def login():
     data = request.get_json(silent=True)
     if not data:
         return jsonify({'error': 'JSON manquant'}), 400
+    
     email = data.get('email', '').strip().lower()
     password = data.get('password', '')
     hashed_password = hash_pwd(password)
+    
     if supabase:
         try:
             response = supabase.table('recruteurs').select('*').eq('email', email).execute()
@@ -2378,6 +2599,7 @@ def login():
                     }), 200
         except Exception as e:
             logger.error(f"Erreur login: {e}")
+    
     return jsonify({'error': 'Identifiants incorrects'}), 401
 
 @app.route('/api/candidats/postuler', methods=['POST'])
@@ -2385,17 +2607,21 @@ def postuler():
     try:
         if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY:
             return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
+        
         nom = (request.form.get('nom') or '').strip()
         prenom = (request.form.get('prenom') or '').strip()
         email = (request.form.get('email') or '').strip().lower()
         telephone = (request.form.get('telephone') or '').strip()
         poste = (request.form.get('poste') or '').strip()
+        
         if not nom or not prenom or not email or poste not in POSTES:
             return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
+        
         if supabase:
             existing = supabase.table('candidats').select('*').eq('email', email).eq('poste', poste).execute()
             if existing.data and len(existing.data) > 0:
                 return jsonify({'error': f'Vous avez deja soumis une candidature pour le poste "{poste}".'}), 409
+            
             all_candidats = supabase.table('candidats').select('numero_dossier').eq('poste', poste).execute()
             max_num = 0
             for c in all_candidats.data:
@@ -2409,80 +2635,90 @@ def postuler():
                         pass
             new_num = max_num + 1
             numero_dossier = str(new_num)
+            
+            def save_file_to_supabase(field, suffix):
+                f = request.files.get(field)
+                if f and f.filename and allowed_file(f.filename):
+                    ext = f.filename.rsplit('.', 1)[-1].lower()
+                    blob_name = f"{uuid.uuid4().hex}_{suffix}.{ext}"
+                    result = upload_file_to_supabase(f, blob_name, f.content_type)
+                    return result if result else ''
+                return ''
+            
+            cv_filename = save_file_to_supabase('cv', 'cv')
+            if request.files.get('cv') and not cv_filename:
+                return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
+            
+            lettre_filename = save_file_to_supabase('lettre', 'lettre')
+            if request.files.get('lettre') and not lettre_filename:
+                return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
+            
+            att_filenames = []
+            for f in request.files.getlist('attestation'):
+                if f and f.filename and allowed_file(f.filename):
+                    ext = f.filename.rsplit('.', 1)[-1].lower()
+                    blob_name = f"{uuid.uuid4().hex}_attestation.{ext}"
+                    result = upload_file_to_supabase(f, blob_name, f.content_type)
+                    if result:
+                        att_filenames.append(blob_name)
+            
+            token = uuid.uuid4().hex
+            supabase.table('candidats').insert({
+                "token": token,
+                "nom": nom,
+                "prenom": prenom,
+                "email": email,
+                "telephone": telephone,
+                "poste": poste,
+                "numero_dossier": numero_dossier,
+                "cv_filename": cv_filename,
+                "lettre_filename": lettre_filename,
+                "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False),
+                "statut": "en_attente",
+                "note": "",
+                "score": "0",
+                "checklist": "",
+                "flags_eliminatoires": "",
+                "score_breakdown": "",
+                "analyse_status": "pending",
+                "date_candidature": datetime.datetime.now().isoformat()
+            }).execute()
+            
+            if is_poste_actif(poste):
+                threading.Thread(target=run_analysis_for_candidat, args=(token, cv_filename, lettre_filename, att_filenames, poste, False), daemon=True).start()
+                analyse_msg = f'Analyse automatique en cours avec {len(ACTIVE_MODELS)} modele(s) IA'
+            else:
+                analyse_msg = 'Poste cloture — candidature enregistree sans analyse'
+                supabase.table('candidats').update({
+                    "analyse_status": "closed_post_no_analysis",
+                    "analyse_auto_date": datetime.datetime.now().isoformat()
+                }).eq('token', token).execute()
+            
+            nom_complet = f"{prenom} {nom}".strip()
+            sujet_confirmation = f"Confirmation de candidature – {poste}"
+            corps_confirmation = f"""Bonjour {nom_complet},
 
-        def save_file_to_supabase(field, suffix):
-            f = request.files.get(field)
-            if f and f.filename and allowed_file(f.filename):
-                ext = f.filename.rsplit('.', 1)[-1].lower()
-                blob_name = f"{uuid.uuid4().hex}_{suffix}.{ext}"
-                # ✅ CORRECTION : on passe f.content_type mais la fonction va le corriger si nécessaire
-                result = upload_file_to_supabase(f, blob_name, f.content_type)
-                return result if result else ''
-            return ''
-
-        cv_filename = save_file_to_supabase('cv', 'cv')
-        if request.files.get('cv') and not cv_filename:
-            return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
-        lettre_filename = save_file_to_supabase('lettre', 'lettre')
-        if request.files.get('lettre') and not lettre_filename:
-            return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
-        att_filenames = []
-        for f in request.files.getlist('attestation'):
-            if f and f.filename and allowed_file(f.filename):
-                ext = f.filename.rsplit('.', 1)[-1].lower()
-                blob_name = f"{uuid.uuid4().hex}_attestation.{ext}"
-                result = upload_file_to_supabase(f, blob_name, f.content_type)
-                if result:
-                    att_filenames.append(blob_name)
-        token = uuid.uuid4().hex
-        supabase.table('candidats').insert({
-            "token": token,
-            "nom": nom,
-            "prenom": prenom,
-            "email": email,
-            "telephone": telephone,
-            "poste": poste,
-            "numero_dossier": numero_dossier,
-            "cv_filename": cv_filename,
-            "lettre_filename": lettre_filename,
-            "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False),
-            "statut": "en_attente",
-            "note": "",
-            "score": "0",
-            "checklist": "",
-            "flags_eliminatoires": "",
-            "score_breakdown": "",
-            "analyse_status": "pending",
-            "date_candidature": datetime.datetime.now().isoformat()
-        }).execute()
-        if is_poste_actif(poste):
-            threading.Thread(target=run_analysis_for_candidat, args=(token, cv_filename, lettre_filename, att_filenames, poste, False), daemon=True).start()
-            analyse_msg = f'Analyse automatique en cours avec {len(ACTIVE_MODELS)} modele(s) IA'
-        else:
-            analyse_msg = 'Poste cloture — candidature enregistree sans analyse'
-            supabase.table('candidats').update({
-                "analyse_status": "closed_post_no_analysis",
-                "analyse_auto_date": datetime.datetime.now().isoformat()
-            }).eq('token', token).execute()
-        nom_complet = f"{prenom} {nom}".strip()
-        sujet_confirmation = f"Confirmation de candidature – {poste}"
-        corps_confirmation = f"""Bonjour {nom_complet},
 Nous accusons reception de votre candidature pour le poste de {poste}.
 Votre dossier sera analyse par notre systeme d'intelligence artificielle dans les plus brefs delais.
 Vous recevrez une notification lorsque l'analyse sera terminee.
+
 Sans reponse de notre part sous deux (2) semaines, veuillez considerer que votre candidature n'a pas ete retenue.
+
 Pour toute information : contact@cdotchad.com.
+
 Cordialement,
 L'equipe RecrutBank"""
-        threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
-        return jsonify({
-            'message': 'Candidature soumise avec succes',
-            'token': token,
-            'numero_dossier': numero_dossier,
-            'analyse': analyse_msg,
-            'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture',
-            'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"
-        }), 201
+            threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
+            
+            return jsonify({
+                'message': 'Candidature soumise avec succes',
+                'token': token,
+                'numero_dossier': numero_dossier,
+                'analyse': analyse_msg,
+                'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture',
+                'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"
+            }), 201
+            
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -2505,6 +2741,7 @@ def get_stats():
         return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').execute()
     keys = response.data if response.data else []
+    
     stats = {"total": len(keys), "en_attente": 0, "retenu": 0, "rejete": 0, "entretien": 0, "by_poste": []}
     counts = {}
     for c in keys:
@@ -2515,6 +2752,7 @@ def get_stats():
             stats['en_attente'] += 1
         p = c.get('poste', 'Inconnu')
         counts[p] = counts.get(p, 0) + 1
+    
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
     return jsonify(stats), 200
 
@@ -2525,10 +2763,12 @@ def get_postes_stats():
         return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').execute()
     keys = response.data if response.data else []
+    
     actifs_count = 0
     clotures_count = 0
     par_poste_actif = {}
     par_poste_cloture = {}
+    
     for c in keys:
         poste = c.get('poste', '')
         if poste in POSTES_ACTIFS:
@@ -2537,6 +2777,7 @@ def get_postes_stats():
         else:
             clotures_count += 1
             par_poste_cloture[poste] = par_poste_cloture.get(poste, 0) + 1
+            
     return jsonify({
         'total': len(keys),
         'postes_actifs': {
@@ -2560,10 +2801,12 @@ def list_candidats():
     statut_filter = request.args.get('statut', '')
     search = request.args.get('search', '').lower()
     min_score = request.args.get('min_score', type=int)
+    
     if not supabase:
         return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').execute()
     all_candidats = response.data if response.data else []
+    
     result = []
     for c in all_candidats:
         c['id'] = c.get('token', '')
@@ -2583,6 +2826,7 @@ def list_candidats():
             hay = (f"{c.get('nom','')} {c.get('prenom','')} {c.get('email','')} {c.get('poste','')} {c.get('numero_dossier','')}").lower()
             if search not in hay:
                 continue
+        
         for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
             if c.get(field):
                 try:
@@ -2590,6 +2834,7 @@ def list_candidats():
                 except Exception:
                     pass
         result.append(c)
+    
     result = sort_candidats(result)
     return jsonify(result), 200
 
@@ -2601,6 +2846,7 @@ def get_candidat_detail(token):
     response = supabase.table('candidats').select('*').eq('token', token).execute()
     if not response.data or len(response.data) == 0:
         return jsonify({'error': 'Candidat introuvable'}), 404
+    
     data = response.data[0]
     data['id'] = token
     if data.get('attestation_filenames'):
@@ -2608,12 +2854,14 @@ def get_candidat_detail(token):
             data['attestation_filenames_parsed'] = json.loads(data['attestation_filenames'])
         except Exception:
             data['attestation_filenames_parsed'] = []
+            
     for field in ['checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown']:
         if data.get(field):
             try:
                 data[f'{field}_parsed'] = json.loads(data[field])
             except Exception:
                 pass
+                
     return jsonify(data), 200
 
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
@@ -2624,11 +2872,14 @@ def update_candidat(token):
     response = supabase.table('candidats').select('*').eq('token', token).execute()
     if not response.data or len(response.data) == 0:
         return jsonify({'error': 'Candidat introuvable'}), 404
+    
     data = request.get_json(silent=True) or {}
     statut = data.get('statut', 'en_attente')
     note = data.get('note', '')
+    
     if statut not in ('en_attente', 'retenu', 'rejete', 'entretien'):
         return jsonify({'error': 'Statut invalide'}), 400
+    
     update_data = {
         "statut": statut,
         "note": note,
@@ -2641,6 +2892,7 @@ def update_candidat(token):
         update_data["decision"] = "Retenu - Decision du recruteur"
     elif statut == "entretien":
         update_data["decision"] = "Entretien - Decision du recruteur"
+        
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
 
@@ -2652,13 +2904,16 @@ def trigger_analyze(token):
     response = supabase.table('candidats').select('*').eq('token', token).execute()
     if not response.data or len(response.data) == 0:
         return jsonify({'error': 'Candidat introuvable'}), 404
+    
     data = response.data[0]
     cv_fn = data.get('cv_filename')
     lm_fn = data.get('lettre_filename')
     att_raw = data.get('attestation_filenames', '[]')
     poste = data.get('poste')
+    
     if not cv_fn:
         return jsonify({'error': 'CV manquant pour analyse'}), 400
+    
     force = request.args.get('force', '0') == '1'
     if not force and not is_poste_actif(poste):
         return jsonify({
@@ -2666,10 +2921,12 @@ def trigger_analyze(token):
             'poste': poste,
             'statut': 'cloture'
         }), 403
+        
     supabase.table('candidats').update({
         "analyse_status": "pending",
         "analyse_manual_trigger": datetime.datetime.now().isoformat()
     }).eq('token', token).execute()
+    
     threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, force), daemon=True).start()
     return jsonify({
         'message': f'Analyse relancee avec {len(ACTIVE_MODELS)} modele(s) IA',
@@ -2685,17 +2942,22 @@ def get_reanalyze_status():
             return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('token, poste, analyse_status, analyse_auto_date').execute()
         keys = response.data if response.data else []
+        
         active_candidates = [d for d in keys if d.get('poste') in POSTES_ACTIFS]
         total = len(active_candidates)
+        
         status_counts = {'pending': 0, 'reanalyzing': 0, 'analyzing': 0, 'completed': 0, 'error': 0, 'skipped_closed_post': 0, 'closed_post_no_analysis': 0, 'reanalyzing_auto': 0}
         in_progress = False
+        
         for data in active_candidates:
             status = data.get('analyse_status', 'pending')
             if status in status_counts:
                 status_counts[status] += 1
             if status in ('reanalyzing', 'analyzing', 'pending'):
                 in_progress = True
+                
         processed = status_counts.get('completed', 0) + status_counts.get('error', 0)
+        
         return jsonify({
             'total': total,
             'processed': processed,
@@ -2717,6 +2979,7 @@ def reanalyze_one_candidate(token):
         response = supabase.table('candidats').select('*').eq('token', token).execute()
         if not response.data or len(response.data) == 0:
             return jsonify({'error': 'Candidat introuvable'}), 404
+        
         data = response.data[0]
         poste = data.get('poste')
         if not is_poste_actif(poste):
@@ -2725,16 +2988,20 @@ def reanalyze_one_candidate(token):
                 'poste': poste,
                 'statut': 'cloture'
             }), 403
+            
         cv_fn = data.get('cv_filename')
         if not cv_fn:
             return jsonify({'error': 'CV manquant pour analyse'}), 400
+            
         lm_fn = data.get('lettre_filename')
         att_raw = data.get('attestation_filenames', '[]')
+        
         supabase.table('candidats').update({
             "analyse_status": "reanalyzing",
             "reanalyze_trigger": datetime.datetime.now().isoformat(),
             "reanalyze_reason": "Reanalyse manuelle (un seul candidat)"
         }).eq('token', token).execute()
+        
         threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, True), daemon=True).start()
         return jsonify({'message': 'Reanalyse lancee (multi-modeles IA)', 'token': token, 'poste': poste}), 202
     except Exception as e:
@@ -2751,13 +3018,16 @@ def reanalyze_all_candidates():
         keys = response.data if response.data else []
         if not keys:
             return jsonify({'message': 'Aucune candidature a reanalyser'}), 200
+            
         candidates_to_reanalyze = [data for data in keys if data.get('poste') in POSTES_ACTIFS and data.get('cv_filename')]
         candidates_skipped = len(keys) - len(candidates_to_reanalyze)
+        
         if not candidates_to_reanalyze:
             return jsonify({
                 'message': 'Aucun candidat sur poste actif avec CV a reanalyser',
                 'skipped_closed_posts': candidates_skipped
             }), 200
+            
         now_iso = datetime.datetime.now().isoformat()
         for c in candidates_to_reanalyze:
             try:
@@ -2768,6 +3038,7 @@ def reanalyze_all_candidates():
                 }).eq('token', c.get('token')).execute()
             except Exception:
                 pass
+                
         def analyze_one(data):
             try:
                 token = data.get('token')
@@ -2781,11 +3052,13 @@ def reanalyze_all_candidates():
                 return (token, True, "OK")
             except Exception as e:
                 return (data.get('token'), False, str(e))
+                
         MAX_WORKERS = min(8, len(candidates_to_reanalyze))
         logger.info(f"Reanalyse parallele : {len(candidates_to_reanalyze)} candidats, {MAX_WORKERS} workers")
         start_time = time.time()
         reanalyzed_count = 0
         errors = []
+        
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             futures = {executor.submit(analyze_one, c): c for c in candidates_to_reanalyze}
             for future in as_completed(futures):
@@ -2797,8 +3070,10 @@ def reanalyze_all_candidates():
                         errors.append(f"Token {token}: {msg}")
                 except Exception as e:
                     errors.append(f"Timeout ou erreur: {str(e)}")
+                    
         elapsed = time.time() - start_time
         gc.collect()
+        
         return jsonify({
             'message': f'Reanalyse terminee en {elapsed:.1f}s',
             'reanalyzed_count': reanalyzed_count,
@@ -2825,6 +3100,7 @@ def reanalyze_by_poste(poste):
             'statut': 'cloture',
             'postes_actifs': POSTES_ACTIFS
         }), 403
+        
     try:
         if not supabase:
             return jsonify({'error': 'Supabase non configure'}), 500
@@ -2832,9 +3108,11 @@ def reanalyze_by_poste(poste):
         keys = response.data if response.data else []
         if not keys:
             return jsonify({'message': f'Aucune candidature pour le poste "{poste}"'}), 200
+            
         candidates_with_cv = [k for k in keys if k.get('cv_filename')]
         if not candidates_with_cv:
             return jsonify({'message': f'Aucun CV trouve pour le poste "{poste}"'}), 200
+            
         now_iso = datetime.datetime.now().isoformat()
         for data in candidates_with_cv:
             try:
@@ -2845,6 +3123,7 @@ def reanalyze_by_poste(poste):
                 }).eq('token', data.get('token')).execute()
             except Exception:
                 pass
+                
         def analyze_one(data):
             try:
                 token = data.get('token')
@@ -2857,10 +3136,12 @@ def reanalyze_by_poste(poste):
                 return (token, True, "OK")
             except Exception as e:
                 return (data.get('token'), False, str(e))
+                
         MAX_WORKERS = min(8, len(candidates_with_cv))
         start_time = time.time()
         reanalyzed_count = 0
         errors = []
+        
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             futures = [executor.submit(analyze_one, c) for c in candidates_with_cv]
             for future in as_completed(futures):
@@ -2872,8 +3153,10 @@ def reanalyze_by_poste(poste):
                         errors.append(f"Token {token}: {msg}")
                 except Exception as e:
                     errors.append(f"Erreur: {str(e)}")
+                    
         elapsed = time.time() - start_time
         gc.collect()
+        
         return jsonify({
             'message': f'Reanalyse terminee pour le poste "{poste}"',
             'poste': poste,
@@ -2900,6 +3183,7 @@ def cleanup_closed_statuses():
         if row.get('poste') in POSTES_CLOTURES and row.get('analyse_status') in ('reanalyzing', 'analyzing', 'pending'):
             supabase.table('candidats').update({"analyse_status": "completed"}).eq('token', row['token']).execute()
             fixed += 1
+            
     return jsonify({
         'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)',
         'fixed': fixed,
@@ -2914,6 +3198,7 @@ def download_upload(filename):
         file_bytes = download_file_from_supabase_robust(filename)
         if not file_bytes:
             return jsonify({'error': 'Fichier introuvable'}), 404
+            
         ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
         mimetype = 'application/octet-stream'
         if ext == 'pdf':
@@ -2924,6 +3209,7 @@ def download_upload(filename):
             mimetype = 'application/msword'
         elif ext == 'txt':
             mimetype = 'text/plain'
+            
         return send_file(
             io.BytesIO(file_bytes),
             mimetype=mimetype,
@@ -2943,10 +3229,12 @@ def export_candidates(fmt):
         date_start = request.args.get('date_start', '')
         date_end = request.args.get('date_end', '')
         min_score = request.args.get('min_score', type=int)
+        
         if not supabase:
             return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('*').execute()
         all_candidats = response.data if response.data else []
+        
         result = []
         for c in all_candidats:
             c['id'] = c.get('token', '')
@@ -2971,6 +3259,7 @@ def export_candidates(fmt):
                             continue
                     except Exception:
                         pass
+            
             for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
                 if c.get(field):
                     try:
@@ -2978,9 +3267,11 @@ def export_candidates(fmt):
                     except Exception:
                         pass
             result.append(c)
+            
         result = sort_candidats(result)
         poste_label = poste_filter if poste_filter else "Tous les postes"
         ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        
         if fmt == 'excel':
             buf = generate_excel_report_enhanced(result, poste_label)
             if not buf:
@@ -3008,6 +3299,7 @@ def export_candidates(fmt):
             return send_file(csv_bytes, mimetype='text/csv; charset=utf-8', as_attachment=True, download_name=filename)
         else:
             return jsonify({'error': f'Format inconnu: {fmt}. Utilisez excel, pdf, word ou csv.'}), 400
+            
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -3036,18 +3328,23 @@ def _build_zip_job(job_id, candidats, poste_filter):
             _ZIP_JOBS[job_id]['status'] = 'running'
             _ZIP_JOBS[job_id]['total'] = len(candidats)
             _ZIP_JOBS[job_id]['progress'] = 0
+            
         tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
         tmp_path = tmp_file.name
         tmp_file.close()
+        
         with _ZIP_JOBS_LOCK:
             _ZIP_JOBS[job_id]['path'] = tmp_path
+            
         with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             for idx, c in enumerate(candidats):
                 if _ZIP_JOBS[job_id].get('status') == 'error':
                     break
+                
                 cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
                 dossier = c.get('numero_dossier', 'SansNumero')
                 folder = f"{dossier}_{cand_name}"
+                
                 if c.get('cv_filename'):
                     try:
                         data = download_file_from_supabase_robust(c['cv_filename'])
@@ -3055,6 +3352,7 @@ def _build_zip_job(job_id, candidats, poste_filter):
                             zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
                     except Exception as e:
                         logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
+                        
                 if c.get('lettre_filename'):
                     try:
                         data = download_file_from_supabase_robust(c['lettre_filename'])
@@ -3062,10 +3360,12 @@ def _build_zip_job(job_id, candidats, poste_filter):
                             zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
                     except Exception as e:
                         logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
+                        
                 atts = c.get('attestation_filenames_parsed', [])
                 if isinstance(atts, str):
                     try: atts = json.loads(atts)
                     except: atts = []
+                    
                 for att in atts:
                     try:
                         data = download_file_from_supabase_robust(att)
@@ -3073,10 +3373,13 @@ def _build_zip_job(job_id, candidats, poste_filter):
                             zf.writestr(f"{folder}/Certificat_{att}", data)
                     except Exception as e:
                         logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
+                        
                 with _ZIP_JOBS_LOCK:
                     _ZIP_JOBS[job_id]['progress'] = idx + 1
+                    
         with _ZIP_JOBS_LOCK:
             _ZIP_JOBS[job_id]['status'] = 'done'
+            
     except Exception as e:
         logger.error(f"Erreur generation ZIP job {job_id}: {e}")
         with _ZIP_JOBS_LOCK:
@@ -3093,8 +3396,10 @@ def start_zip_dossiers():
         poste_filter = request.args.get('poste', '')
         date_start = request.args.get('date_start', '')
         date_end = request.args.get('date_end', '')
+        
         response = supabase.table('candidats').select('*').execute()
         all_candidats = response.data if response.data else []
+        
         result = []
         for c in all_candidats:
             if poste_filter and c.get('poste') != poste_filter:
@@ -3110,14 +3415,17 @@ def start_zip_dossiers():
                             continue
                     except Exception:
                         pass
+            
             if c.get('attestation_filenames'):
                 try:
                     c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
                 except Exception:
                     c['attestation_filenames_parsed'] = []
             result.append(c)
+            
         if not result:
             return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
+            
         job_id = uuid.uuid4().hex
         with _ZIP_JOBS_LOCK:
             _ZIP_JOBS[job_id] = {
@@ -3127,8 +3435,10 @@ def start_zip_dossiers():
                 'created': time.time(),
                 'path': None
             }
+            
         threading.Thread(target=_build_zip_job, args=(job_id, result, poste_filter), daemon=True).start()
         return jsonify({'job_id': job_id, 'total': len(result)}), 200
+        
     except Exception as e:
         logger.error(f"Erreur start ZIP: {e}")
         return jsonify({'error': str(e)}), 500
@@ -3156,26 +3466,30 @@ def download_zip_dossiers(job_id):
             return jsonify({'error': 'Job introuvable ou expiré'}), 404
         if job.get('status') != 'done':
             return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
+            
         tmp_path = job.get('path')
         if not tmp_path or not os.path.exists(tmp_path):
             return jsonify({'error': 'Fichier ZIP introuvable sur le serveur'}), 404
-    def cleanup_after_send(path):
-        time.sleep(2)
-        try:
-            if os.path.exists(path):
-                os.remove(path)
-            with _ZIP_JOBS_LOCK:
-                if job_id in _ZIP_JOBS:
-                    del _ZIP_JOBS[job_id]
-        except Exception:
-            pass
-    threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
-    return send_file(
-        tmp_path,
-        mimetype='application/zip',
-        as_attachment=True,
-        download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
-    )
+            
+        def cleanup_after_send(path):
+            time.sleep(2)
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                with _ZIP_JOBS_LOCK:
+                    if job_id in _ZIP_JOBS:
+                        del _ZIP_JOBS[job_id]
+            except Exception:
+                pass
+                
+        threading.Thread(target=cleanup_after_send, args=(tmp_path,), daemon=True).start()
+        
+        return send_file(
+            tmp_path,
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        )
 
 # =====================================================================
 # ✅ API LECTURE POUR CDOTCHAD (Tableau de bord miroir - LECTURE SEULE)
@@ -3209,10 +3523,8 @@ def cdotchad_stats():
     auth_error = require_cdotchad_read_key()
     if auth_error:
         return auth_error
-    
     if not supabase:
         return jsonify({'error': 'Service indisponible'}), 500
-    
     try:
         response = supabase.table('candidats').select('*').execute()
         keys = response.data if response.data else []
@@ -3227,7 +3539,6 @@ def cdotchad_stats():
             "score_moyen": 0,
             "generated_at": datetime.datetime.now().isoformat()
         }
-        
         counts = {}
         scores = []
         
@@ -3237,7 +3548,7 @@ def cdotchad_stats():
                 stats[statut] += 1
             else:
                 stats['en_attente'] += 1
-            
+                
             p = c.get('poste', 'Inconnu')
             counts[p] = counts.get(p, 0) + 1
             
@@ -3245,12 +3556,11 @@ def cdotchad_stats():
                 scores.append(float(c.get('score', 0)))
             except (ValueError, TypeError):
                 pass
-        
+                
         stats['by_poste'] = [{'poste': p, 'nombre': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
-        
         if scores:
             stats['score_moyen'] = round(sum(scores) / len(scores), 2)
-        
+            
         return jsonify(stats), 200
     except Exception as e:
         logger.error(f"Erreur cdotchad_stats: {e}")
@@ -3262,10 +3572,8 @@ def cdotchad_list_candidats():
     auth_error = require_cdotchad_read_key()
     if auth_error:
         return auth_error
-    
     if not supabase:
         return jsonify({'error': 'Service indisponible'}), 500
-    
     try:
         poste_filter = request.args.get('poste', '')
         statut_filter = request.args.get('statut', '')
@@ -3323,11 +3631,9 @@ def cdotchad_list_candidats():
                 'anglais_niveau': score_breakdown.get('anglais_niveau', ''),
                 'diplome_niveau': analyse_details.get('diplome_niveau', '')
             }
-            
             result.append(candidat_formate)
-        
+            
         result = sort_candidats(result)
-        
         return jsonify({
             'total': len(result),
             'candidats': result,
@@ -3343,24 +3649,21 @@ def cdotchad_candidat_detail(token):
     auth_error = require_cdotchad_read_key()
     if auth_error:
         return auth_error
-    
     if not supabase:
         return jsonify({'error': 'Service indisponible'}), 500
-    
     try:
         response = supabase.table('candidats').select('*').eq('token', token).execute()
         if not response.data or len(response.data) == 0:
             return jsonify({'error': 'Candidat introuvable'}), 404
-        
+            
         data = response.data[0]
-        
         for field in ['checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown']:
             if data.get(field):
                 try:
                     data[f'{field}_parsed'] = json.loads(data[field])
                 except Exception:
                     pass
-        
+                    
         analyse_details = data.get('analyse_details_parsed', {})
         score_breakdown = data.get('score_breakdown_parsed', {})
         checklist = data.get('checklist_parsed', {})
@@ -3387,7 +3690,6 @@ def cdotchad_candidat_detail(token):
             'anglais_niveau': score_breakdown.get('anglais_niveau', ''),
             'diplome_niveau': analyse_details.get('diplome_niveau', '')
         }
-        
         return jsonify(candidat_detail), 200
     except Exception as e:
         logger.error(f"Erreur cdotchad_candidat_detail: {e}")
@@ -3399,7 +3701,6 @@ def cdotchad_postes():
     auth_error = require_cdotchad_read_key()
     if auth_error:
         return auth_error
-    
     return jsonify({
         'postes_actifs': POSTES_ACTIFS,
         'postes_clotures': POSTES_CLOTURES,
