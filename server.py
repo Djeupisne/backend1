@@ -108,6 +108,9 @@ DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 # 🔐 CLÉ API POUR SÉCURISER L'ENDPOINT /api/candidats/postuler
 CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
 
+# ✅ NOUVEAU : CLÉ API DE LECTURE POUR CDOTCHAD (tableau de bord miroir)
+CDOTCHAD_READ_API_KEY = os.getenv("CDOTCHAD_READ_API_KEY", "cle-lecture-cdotchad-2026")
+
 # ✅ URL publique du backend (pour le keep-alive interne)
 BACKEND_URL = os.getenv("BACKEND_URL", "https://backend1-1-lwnw.onrender.com")
 
@@ -118,6 +121,7 @@ logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY els
 logger.info(f"🧠 OPENROUTER_REASONING: {'✅ Active' if OPENROUTER_REASONING_ENABLED else '❌ Desactive'}")
 logger.info(f"🔑 DEEPSEEK_API_KEY: {'✅ Presente' if DEEPSEEK_API_KEY else '❌ Manquante'}")
 logger.info(f"🔐 CDOTCHAD_API_KEY: {'✅ Presente' if CDOTCHAD_API_KEY else '❌ Manquante'}")
+logger.info(f"🔐 CDOTCHAD_READ_API_KEY: {'✅ Presente' if CDOTCHAD_READ_API_KEY else '❌ Manquante'}")
 logger.info(f"🔍 OCR Disponible: {'✅ Oui' if OCR_AVAILABLE else '❌ Non'}")
 logger.info(f"💎 GEMINI_API_KEY: {'✅ Presente' if GEMINI_API_KEY else '❌ Manquante'}")
 logger.info(f"🌐 BACKEND_URL (keep-alive): {BACKEND_URL}")
@@ -129,7 +133,7 @@ IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 
 # =====================================================================
-# ✅ CONFIGURATION MULTI-PROVIDER (v14.4 - Gemini + OpenRouter)
+# ✅ CONFIGURATION MULTI-PROVIDER (v14.5 - Gemini + OpenRouter + API cdotchad)
 # =====================================================================
 GEMINI_MODELS = [
     {
@@ -167,6 +171,7 @@ def initialize_ia_clients():
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
+            # Test avec le modèle Gemini 3.5 Flash
             resp = client.models.generate_content(
                 model="gemini-3.5-flash",
                 contents="Test"
@@ -339,7 +344,7 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v14.4-gemini-multi-provider',
+        'version': 'v14.5-cdotchad-api',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
@@ -351,7 +356,7 @@ def health_check():
             'scoring_max': 14,
             'postes_actifs': POSTES_ACTIFS,
             'postes_clotures': POSTES_CLOTURES,
-            'version': 'v14.4-gemini-multi-provider'
+            'version': 'v14.5-cdotchad-api'
         }
     }), 200
 
@@ -378,7 +383,7 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 # =====================================================================
-# ✅ UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME
+# ✅ UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME (CORRIGÉ)
 # =====================================================================
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
@@ -1762,7 +1767,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'anglais_niveau': anglais_niveau,
             'nb_eliminatoires': len(flags_elim),
             'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v14.4-gemini-multi-provider',
+            'grille_version': 'v14.5-cdotchad-api',
             'moteur': 'IA_100%',
             'model_used': used_model,
             'coherence_applied': coherence_applied
@@ -3171,6 +3176,235 @@ def download_zip_dossiers(job_id):
         as_attachment=True,
         download_name=f"dossiers_candidats_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
     )
+
+# =====================================================================
+# ✅ API LECTURE POUR CDOTCHAD (Tableau de bord miroir - LECTURE SEULE)
+# =====================================================================
+def require_cdotchad_read_key():
+    """Vérifie la clé API de lecture cdotchad"""
+    key = request.headers.get('X-API-KEY') or request.args.get('api_key')
+    if key != CDOTCHAD_READ_API_KEY:
+        logger.warning(f"🚫 Tentative d'accès cdotchad avec clé invalide depuis {request.remote_addr}")
+        return jsonify({'error': 'Accès refusé. Clé API de lecture invalide.'}), 401
+    return None
+
+@app.route('/api/cdotchad/health', methods=['GET'])
+def cdotchad_health():
+    """Test de connexion (pas besoin de clé)"""
+    return jsonify({
+        'status': 'ok',
+        'service': 'RecrutBank - API de consultation',
+        'version': 'v1.0',
+        'endpoints': [
+            '/api/cdotchad/stats',
+            '/api/cdotchad/candidats',
+            '/api/cdotchad/candidats/<token>',
+            '/api/cdotchad/postes'
+        ]
+    }), 200
+
+@app.route('/api/cdotchad/stats', methods=['GET'])
+def cdotchad_stats():
+    """Statistiques globales (identiques au tableau de bord recruteur)"""
+    auth_error = require_cdotchad_read_key()
+    if auth_error:
+        return auth_error
+    
+    if not supabase:
+        return jsonify({'error': 'Service indisponible'}), 500
+    
+    try:
+        response = supabase.table('candidats').select('*').execute()
+        keys = response.data if response.data else []
+        
+        stats = {
+            "total": len(keys),
+            "en_attente": 0,
+            "retenu": 0,
+            "rejete": 0,
+            "entretien": 0,
+            "by_poste": [],
+            "score_moyen": 0,
+            "generated_at": datetime.datetime.now().isoformat()
+        }
+        
+        counts = {}
+        scores = []
+        
+        for c in keys:
+            statut = c.get('statut', 'en_attente')
+            if statut in stats:
+                stats[statut] += 1
+            else:
+                stats['en_attente'] += 1
+            
+            p = c.get('poste', 'Inconnu')
+            counts[p] = counts.get(p, 0) + 1
+            
+            try:
+                scores.append(float(c.get('score', 0)))
+            except (ValueError, TypeError):
+                pass
+        
+        stats['by_poste'] = [{'poste': p, 'nombre': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
+        
+        if scores:
+            stats['score_moyen'] = round(sum(scores) / len(scores), 2)
+        
+        return jsonify(stats), 200
+    except Exception as e:
+        logger.error(f"Erreur cdotchad_stats: {e}")
+        return jsonify({'error': 'Erreur interne'}), 500
+
+@app.route('/api/cdotchad/candidats', methods=['GET'])
+def cdotchad_list_candidats():
+    """Liste des candidats avec résultats d'analyse"""
+    auth_error = require_cdotchad_read_key()
+    if auth_error:
+        return auth_error
+    
+    if not supabase:
+        return jsonify({'error': 'Service indisponible'}), 500
+    
+    try:
+        poste_filter = request.args.get('poste', '')
+        statut_filter = request.args.get('statut', '')
+        min_score = request.args.get('min_score', type=int)
+        search = request.args.get('search', '').lower()
+        
+        response = supabase.table('candidats').select('*').execute()
+        all_candidats = response.data if response.data else []
+        
+        result = []
+        for c in all_candidats:
+            if poste_filter and c.get('poste') != poste_filter:
+                continue
+            if statut_filter and c.get('statut', 'en_attente') != statut_filter:
+                continue
+            if min_score is not None:
+                try:
+                    if int(float(c.get('score', 0))) < min_score:
+                        continue
+                except (ValueError, TypeError):
+                    continue
+            if search:
+                hay = (f"{c.get('nom','')} {c.get('prenom','')} {c.get('poste','')} {c.get('numero_dossier','')}").lower()
+                if search not in hay:
+                    continue
+            
+            for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
+                if c.get(field):
+                    try:
+                        c[f'{field}_parsed'] = json.loads(c[field])
+                    except Exception:
+                        pass
+            
+            analyse_details = c.get('analyse_details_parsed', {})
+            score_breakdown = c.get('score_breakdown_parsed', {})
+            
+            # ✅ FORMAT SÉCURISÉ : on n'expose PAS les données sensibles
+            candidat_formate = {
+                'token': c.get('token'),
+                'numero_dossier': c.get('numero_dossier'),
+                'nom': c.get('nom'),
+                'prenom': c.get('prenom'),
+                'poste': c.get('poste'),
+                'statut': c.get('statut'),
+                'score': c.get('score'),
+                'decision': c.get('decision'),
+                'date_candidature': c.get('date_candidature'),
+                'analyse_status': c.get('analyse_status'),
+                'synthese': analyse_details.get('synthese_recruteur', ''),
+                'points_forts': analyse_details.get('points_forts', []),
+                'points_vigilance': analyse_details.get('points_vigilance', []),
+                'flags_eliminatoires': analyse_details.get('flags_eliminatoires', []),
+                'score_max': score_breakdown.get('score_max', 14),
+                'banking_years': score_breakdown.get('banking_years_detecte', 0),
+                'anglais_niveau': score_breakdown.get('anglais_niveau', ''),
+                'diplome_niveau': analyse_details.get('diplome_niveau', '')
+            }
+            
+            result.append(candidat_formate)
+        
+        result = sort_candidats(result)
+        
+        return jsonify({
+            'total': len(result),
+            'candidats': result,
+            'generated_at': datetime.datetime.now().isoformat()
+        }), 200
+    except Exception as e:
+        logger.error(f"Erreur cdotchad_list_candidats: {e}")
+        return jsonify({'error': 'Erreur interne'}), 500
+
+@app.route('/api/cdotchad/candidats/<token>', methods=['GET'])
+def cdotchad_candidat_detail(token):
+    """Détail complet d'un candidat"""
+    auth_error = require_cdotchad_read_key()
+    if auth_error:
+        return auth_error
+    
+    if not supabase:
+        return jsonify({'error': 'Service indisponible'}), 500
+    
+    try:
+        response = supabase.table('candidats').select('*').eq('token', token).execute()
+        if not response.data or len(response.data) == 0:
+            return jsonify({'error': 'Candidat introuvable'}), 404
+        
+        data = response.data[0]
+        
+        for field in ['checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown']:
+            if data.get(field):
+                try:
+                    data[f'{field}_parsed'] = json.loads(data[field])
+                except Exception:
+                    pass
+        
+        analyse_details = data.get('analyse_details_parsed', {})
+        score_breakdown = data.get('score_breakdown_parsed', {})
+        checklist = data.get('checklist_parsed', {})
+        
+        # ✅ FORMAT SÉCURISÉ : email/téléphone masqués
+        candidat_detail = {
+            'token': data.get('token'),
+            'numero_dossier': data.get('numero_dossier'),
+            'nom': data.get('nom'),
+            'prenom': data.get('prenom'),
+            'poste': data.get('poste'),
+            'statut': data.get('statut'),
+            'score': data.get('score'),
+            'decision': data.get('decision'),
+            'date_candidature': data.get('date_candidature'),
+            'analyse_status': data.get('analyse_status'),
+            'synthese': analyse_details.get('synthese_recruteur', ''),
+            'points_forts': analyse_details.get('points_forts', []),
+            'points_vigilance': analyse_details.get('points_vigilance', []),
+            'flags_eliminatoires': analyse_details.get('flags_eliminatoires', []),
+            'score_max': score_breakdown.get('score_max', 14),
+            'checklist': checklist,
+            'banking_years': score_breakdown.get('banking_years_detecte', 0),
+            'anglais_niveau': score_breakdown.get('anglais_niveau', ''),
+            'diplome_niveau': analyse_details.get('diplome_niveau', '')
+        }
+        
+        return jsonify(candidat_detail), 200
+    except Exception as e:
+        logger.error(f"Erreur cdotchad_candidat_detail: {e}")
+        return jsonify({'error': 'Erreur interne'}), 500
+
+@app.route('/api/cdotchad/postes', methods=['GET'])
+def cdotchad_postes():
+    """Liste des postes (actifs et clôturés)"""
+    auth_error = require_cdotchad_read_key()
+    if auth_error:
+        return auth_error
+    
+    return jsonify({
+        'postes_actifs': POSTES_ACTIFS,
+        'postes_clotures': POSTES_CLOTURES,
+        'total': len(POSTES)
+    }), 200
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
