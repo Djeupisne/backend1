@@ -1161,6 +1161,12 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
 # =====================================================================
 def sync_postes_to_memory():
     global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
+    
+    # ✅ Sauvegarde des listes en dur AVANT toute modification
+    default_postes = list(POSTES)
+    default_postes_actifs = list(POSTES_ACTIFS)
+    default_grille = dict(GRILLE)
+    
     if not supabase:
         logger.warning("⚠️ Supabase non configuré - utilisation des listes en dur")
         return False
@@ -1169,7 +1175,19 @@ def sync_postes_to_memory():
         if response.data and len(response.data) > 0:
             POSTES = [row['poste'] for row in response.data]
             POSTES_ACTIFS = [row['poste'] for row in response.data if row.get('is_actif', True)]
+            
+            # ✅ FILET DE SÉCURITÉ : Force la présence des postes critiques
+            for poste_obligatoire in default_postes_actifs:
+                if poste_obligatoire not in POSTES:
+                    POSTES.append(poste_obligatoire)
+                    logger.warning(f"⚠️ Poste obligatoire manquant en Supabase, ajouté en mémoire : {poste_obligatoire}")
+                if poste_obligatoire not in POSTES_ACTIFS:
+                    POSTES_ACTIFS.append(poste_obligatoire)
+                    logger.warning(f"⚠️ Poste obligatoire non actif en Supabase, activé en mémoire : {poste_obligatoire}")
+            
             POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
+            
+            # ✅ Reconstruction de la grille depuis Supabase
             GRILLE = {}
             for row in response.data:
                 GRILLE[row['poste']] = {
@@ -1183,13 +1201,26 @@ def sync_postes_to_memory():
                     'score_max_total': row.get('score_max_total', 14),
                     'description': row.get('description', '')
                 }
+            
+            # ✅ Restaure la grille en dur pour les postes manquants
+            for poste, grille_data in default_grille.items():
+                if poste not in GRILLE:
+                    GRILLE[poste] = grille_data
+                    logger.warning(f"⚠️ Grille manquante en Supabase pour : {poste}, restauration depuis le code")
+            
             logger.info(f"✅ Postes synchronisés depuis Supabase: {len(POSTES)} total, {len(POSTES_ACTIFS)} actifs")
+            logger.info(f"✅ POSTES_ACTIFS finaux : {POSTES_ACTIFS}")
             return True
         else:
             logger.info("ℹ️ Table postes_config vide - utilisation des listes en dur")
             return False
     except Exception as e:
         logger.error(f"⚠️ Erreur sync_postes_to_memory: {e} - utilisation des listes en dur")
+        # ✅ Restauration complète en cas d'erreur
+        POSTES = default_postes
+        POSTES_ACTIFS = default_postes_actifs
+        POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
+        GRILLE = default_grille
         return False
 
 sync_postes_to_memory()
