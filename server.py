@@ -753,6 +753,7 @@ init_recruteur()
 POSTES = [
     "Chef de Division Local Corporate",
     "Chef de Division MRC (Multinationale et Regionale Corporate)",
+    "Chargé de Trade Finance",
     "Data Analyst Finance",
     "Responsable Administration de Credit",
     "Analyste Credit CCB",
@@ -767,8 +768,7 @@ POSTES = [
     "Chef service risques de marche",
     "Chef service reporting reglementaire",
     "Chef de Section Compensation",
-    "Charge(e) d'Administration de Credit",
-    "Chargé de Trade Finance"
+    "Charge(e) d'Administration de Credit"
 ]
 
 POSTES_ACTIFS = [
@@ -895,6 +895,65 @@ GRILLE = {
         "seuils": {"prioritaire": 11, "potentiel": 9},
         "score_max_total": 14,
         "description": "Chef de Division MRC (Multinationale et Regionale Corporate) - Pilotage du segment MNC/Corporate/Grandes Entreprises"
+    },
+    "Chargé de Trade Finance": {
+        "eliminatoire": [
+            "Aucune experience dans le secteur bancaire ou financier reglemente",
+            "Niveau de diplome inferieur a Bac+3 (Bac+3 minimum requis)",
+            "Moins de 2 ans d'experience professionnelle en Trade Finance ou en operations bancaires",
+            "Aucune connaissance des instruments documentaires (credits documentaires, remises, garanties bancaires)",
+            "Aucune exposition a la reglementation des changes ni aux dispositifs de LCB-FT",
+            "Aucune familiarite avec les outils SWIFT ou les applications bancaires de traitement"
+        ],
+        "a_verifier": [
+            "A traite des credits documentaires (import/export) de bout en bout : ouverture, notification, realisation, cloture",
+            "A gere des remises documentaires et des encaissements internationaux",
+            "A emis et suivi des garanties bancaires (stand-by LC, bid bond, performance bond)",
+            "A controle des dossiers de domiciliation et assure le suivi des apurements (import/export)",
+            "A verifie la conformite aux exigences LCB-FT et applique la reglementation des changes de la CEMAC/BEAC",
+            "A utilise les outils SWIFT (MT 700, MT 760, MT 103) et des systemes bancaires de trade",
+            "A conseille et accompagne une clientele d'entreprises dans des operations de commerce international"
+        ],
+        "signaux_forts": [
+            "Traitement autonome de credits documentaires complexes (multi-banques, confirmes, transferables, stand-by)",
+            "Maitrise averee des regles UCP 600, URDG 758, ISP 98 et Incoterms 2020",
+            "Experience confirmee dans le suivi des apurements et dans la conformite reglementaire aupres de la BEAC",
+            "Connaissance des circuits SWIFT et capacite a traiter operationnellement les MT 700, MT 760 et MT 103",
+            "Sensibilisation aux dispositifs LCB-FT/KYC et au signalement d'anomalies dans un environnement CEMAC",
+            "Resultats concrets : volumes traites, delais de traitement, taux de conformite ou reduction des rejets documentaires",
+            "Certification ICC (CDCS, CSDG) ou CGFT, ou formation specialisee en commerce international",
+            "Connaissance du marche tchadien ou de la zone CEMAC : reglementation locale, partenaires bancaires correspondants",
+            "Exposition aux plateformes bancaires numeriques (portails de trading, OMNI ou equivalent)"
+        ],
+        "points_attention": [
+            "Parcours exclusivement back-office generaliste sans exposition aux operations documentaires",
+            "Profil de gestionnaire de dossiers administratifs, sans maitrise des UCP/URDG ni de l'utilisation de SWIFT",
+            "Experiences tres courtes (< 1 an par poste) ou changements frequents d'etablissements sans progression visible",
+            "CV sans aucun resultat operationnel chiffre : missions decrites sous forme de taches, sans livrables ni indicateurs atteints",
+            "Mobilite sectorielle excessive (hors banque/finance) sans ancrage dans les operations de commerce international",
+            "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"
+        ],
+        "scores_max": {
+            "maitrise_instruments_trade": 3,
+            "connaissance_regles_usances": 2,
+            "conformite_reglementaire": 2,
+            "maitrise_outils_swift": 2,
+            "relation_clientele_entreprises": 2,
+            "coherence_progression_parcours": 2,
+            "qualite_cv_lettre": 1
+        },
+        "regles_metier": [
+            "Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.",
+            "Licence professionnelle ou Master en Techniques Bancaires ou Commerce International : atout significatif.",
+            "Certification ICC (CDCS, CSDG) ou CGFT : tres appreciee.",
+            "Formation specialisee en reglementation des changes de la CEMAC ou en LCB-FT : atout.",
+            "Prestige de l'ecole sans lien direct avec la technicite des operations documentaires : a relativiser.",
+            "Diplomes multiples sans progression vers la specialisation en Trade Finance : a relativiser.",
+            "Niveau Bac+3 non bancaire compensable uniquement par 5+ ans d'experience averee en Trade Finance operationnel."
+        ],
+        "seuils": {"prioritaire": 11, "potentiel": 7},
+        "score_max_total": 14,
+        "description": "Chargé de Trade Finance - Operations de commerce international et instruments documentaires"
     },
     "Data Analyst Finance": {
         "eliminatoire": [
@@ -1099,69 +1158,6 @@ GRILLE["Charge(e) d'Administration de Credit"] = {
     "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
     "regles_metier": [], "score_max_total": 9,
     "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
-}
-
-# =====================================================================
-# NOUVEAU POSTE : CHARGÉ DE TRADE FINANCE (Basé sur la grille Ecobank)
-# =====================================================================
-GRILLE["Chargé de Trade Finance"] = {
-    "eliminatoire": [
-        "Aucune experience dans le secteur bancaire ou financier reglemente",
-        "Niveau de diplome inferieur a Bac+3 (Bac+3 minimum requis)",
-        "Moins de 2 ans d'experience professionnelle en Trade Finance ou en operations bancaires",
-        "Aucune connaissance des instruments documentaires (credits documentaires, remises, garanties bancaires)",
-        "Aucune exposition a la reglementation des changes ni aux dispositifs de LCB-FT",
-        "Aucune familiarite avec les outils SWIFT ou les applications bancaires de traitement"
-    ],
-    "a_verifier": [
-        "A traite des credits documentaires (import/export) de bout en bout : ouverture, notification, realisation, cloture",
-        "A gere des remises documentaires et des encaissements internationaux",
-        "A emis et suivi des garanties bancaires (stand-by LC, bid bond, performance bond)",
-        "A controle des dossiers de domiciliation et assure le suivi des apurements (import/export)",
-        "A verifie la conformite aux exigences LCB-FT et applique la reglementation des changes de la CEMAC/BEAC",
-        "A utilise les outils SWIFT (MT 700, MT 760, MT 103) et des systemes bancaires de trade",
-        "A conseille et accompagne une clientele d’entreprises dans des operations de commerce international"
-    ],
-    "signaux_forts": [
-        "Traitement autonome de credits documentaires complexes (multi-banques, confirmes, transferables, stand-by)",
-        "Maitrise averee des regles UCP 600, URDG 758, ISP 98 et Incoterms 2020",
-        "Experience confirmee dans le suivi des apurements et dans la conformite reglementaire aupres de la BEAC",
-        "Connaissance des circuits SWIFT et capacite a traiter operationnellement les MT 700, MT 760 et MT 103",
-        "Sensibilisation aux dispositifs LCB-FT/KYC et au signalement d'anomalies dans un environnement CEMAC",
-        "Resultats concrets : volumes traites, delais de traitement, taux de conformite ou reduction des rejets documentaires",
-        "Certification ICC (CDCS, CSDG) ou CGFT, ou formation specialisee en commerce international",
-        "Connaissance du marche tchadien ou de la zone CEMAC : reglementation locale, partenaires bancaires correspondants",
-        "Exposition aux plateformes bancaires numeriques (portails de trading, OMNI ou equivalent)"
-    ],
-    "points_attention": [
-        "Parcours exclusivement back-office generaliste sans exposition aux operations documentaires",
-        "Profil de gestionnaire de dossiers administratifs, sans maitrise des UCP/URDG ni de l'utilisation de SWIFT",
-        "Experiences tres courtes (< 1 an par poste) ou changements frequents d'etablissements sans progression visible",
-        "CV sans aucun resultat operationnel chiffre : missions decrites sous forme de taches, sans livrables ni indicateurs atteints",
-        "Mobilite sectorielle excessive (hors banque/finance) sans ancrage dans les operations de commerce international",
-        "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"
-    ],
-    "scores_max": {
-        "maitrise_instruments_trade": 3,
-        "connaissance_regles_usances": 2,
-        "conformite_reglementaire": 2,
-        "maitrise_outils_swift": 2,
-        "relation_clientele_entreprises": 2,
-        "coherence_progression_parcours": 2,
-        "qualite_cv_lettre": 1
-    },
-    "regles_metier": [
-        "Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.",
-        "Licence professionnelle ou Master en Techniques Bancaires ou Commerce International : atout significatif.",
-        "Certification ICC (CDCS, CSDG) ou CGFT : tres appreciee.",
-        "Formation specialisee en reglementation des changes de la CEMAC ou en LCB-FT : atout.",
-        "Prestige de l'ecole sans lien direct avec la technicite des operations documentaires : a relativiser.",
-        "Diplomes multiples sans progression vers la specialisation en Trade Finance : a relativiser.",
-        "Niveau Bac+3 non bancaire compensable uniquement par 5+ ans d'experience averee en Trade Finance operationnel."
-    ],
-    "seuils": {"prioritaire": 11, "potentiel": 7},
-    "score_max_total": 14,
-    "description": "Chargé de Trade Finance - Operations de commerce international et instruments documentaires"
 }
 
 # =====================================================================
@@ -1467,7 +1463,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'],
         'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'],
         'qualite_cv': ['cv', 'dossier', 'synthese', 'document'],
-        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome'],
+        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcS', 'csdg', 'cgft', 'icc'],
         'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'],
         'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'],
         'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'],
@@ -1487,10 +1483,10 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'],
         'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
         'lettre_motivation': ['lettre', 'motivation', 'candidature'],
-        # NOUVEAUX MOTS-CLÉS POUR TRADE FINANCE
-        'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond'],
-        'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances'],
-        'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement'],
+        # ✅ NOUVEAUX MOTS-CLÉS POUR TRADE FINANCE
+        'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'],
+        'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'],
+        'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'],
         'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'],
         'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'],
         'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'],
@@ -1545,6 +1541,7 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 4. "Certificat d'Expert en Financement des PME" = CERTIFICATION VALABLE (+1)
 5. "HSK 5" ou "HSK 6" = CERTIFICATION LANGUE VALABLE (trilingue)
 6. "TOEFL", "IELTS", "Cambridge" = CERTIFICATION ANGLAIS VALABLE
+7. "CDCS", "CSDG", "CGFT", "ICC" = CERTIFICATION TRADE FINANCE VALABLE
 🔴 CAS PARTICULIERS :
 1. Chef d'agence (meme interimaire) = EXEMPTE des criteres eliminatoires 4, 5, 6
 2. Bac+3 + 10+ ans d'experience = DIPLOME VALIDE (compensation)
@@ -1553,6 +1550,7 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 5. La gestion de portefeuille Local Corporate valide le critere d'experience corporate
 6. L'analyse et montage de dossiers de credit valide le critere risque de credit
 7. Un profil trilingue (FR/EN/ZH) avec certification HSK = ANGLAIS VALIDE (2/2)
+8. Pour le poste Chargé de Trade Finance : les mentions de crédits documentaires, remises, garanties, SWIFT, UCP 600, URDG 758, LCB-FT, BEAC, CEMAC sont des signaux forts
 """
     regles_coherence = """
 🟣 RÈGLE DE COHÉRENCE OBLIGATOIRE (NE JAMAIS VIOLER) :
@@ -1663,6 +1661,7 @@ Fournis une checklist complete avec true/false pour chaque critere.
 Sois rigoureux et professionnel.
 INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate.
+Pour le poste Chargé de Trade Finance, verifie ATTENTIVEMENT la maitrise des instruments documentaires, SWIFT, UCP 600, URDG 758, LCB-FT, et la réglementation CEMAC/BEAC.
 ⚠️ RAPPEL COHÉRENCE : Si tu détectes des points forts (management, anglais, international, etc.),
 les sous-scores correspondants DOIVENT être > 0, MÊME si un critère éliminatoire est non satisfait.
 Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés."""
