@@ -169,7 +169,6 @@ def initialize_ia_clients():
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
-            # Test avec le modèle Gemini 3.5 Flash
             resp = client.models.generate_content(
                 model="gemini-3.5-flash",
                 contents="Test"
@@ -385,14 +384,11 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
         return None
     try:
         file_bytes = file_obj.read()
-        # ✅ DÉTECTION FIABLE DU TYPE MIME (3 niveaux de fallback)
         if not content_type or content_type == "application/octet-stream":
-            # Niveau 1 : deviner via le module mimetypes (stdlib Python)
             guessed, _ = mimetypes.guess_type(blob_name)
             if guessed:
                 content_type = guessed
             else:
-                # Niveau 2 : dictionnaire manuel de secours
                 ext = blob_name.rsplit('.', 1)[-1].lower() if '.' in blob_name else ''
                 mime_map = {
                     'pdf': 'application/pdf',
@@ -1463,7 +1459,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'],
         'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'],
         'qualite_cv': ['cv', 'dossier', 'synthese', 'document'],
-        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcS', 'csdg', 'cgft', 'icc'],
+        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'],
         'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'],
         'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'],
         'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'],
@@ -3609,7 +3605,6 @@ def cdotchad_list_candidats():
             analyse_details = c.get('analyse_details_parsed', {})
             score_breakdown = c.get('score_breakdown_parsed', {})
             
-            # ✅ FORMAT SÉCURISÉ : on n'expose PAS les données sensibles
             candidat_formate = {
                 'token': c.get('token'),
                 'numero_dossier': c.get('numero_dossier'),
@@ -3667,7 +3662,6 @@ def cdotchad_candidat_detail(token):
         score_breakdown = data.get('score_breakdown_parsed', {})
         checklist = data.get('checklist_parsed', {})
         
-        # ✅ FORMAT SÉCURISÉ : email/téléphone masqués
         candidat_detail = {
             'token': data.get('token'),
             'numero_dossier': data.get('numero_dossier'),
