@@ -257,8 +257,12 @@ def health_check():
 
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
-jwt = JWTManager(app)
+# ✅ CORRECTION : JWT_TOKEN_LOCATION doit etre configure AVANT JWTManager(app),
+# sinon flask-jwt-extended ne lit que les headers et le download ZIP via
+# window.location.href (?token=...) echoue systematiquement en 401 -> telechargement impossible.
 app.config['JWT_TOKEN_LOCATION'] = ['headers', 'query_string']  # ✅ autorise ?token=... pour les downloads navigateur
+app.config['JWT_QUERY_STRING_NAME'] = 'token'
+jwt = JWTManager(app)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
@@ -2318,32 +2322,42 @@ def download_zip_dossiers(job_id):
             base += "_" + re.sub(r"[^A-Za-z0-9_-]+", "_", poste_filter)
         download_name = base + ".zip"
 
-        # 1) Tenter une URL signee -> redirection vers Supabase (telechargement direct, rapide)
+        # 1) Telecharger le ZIP depuis Storage et le servir directement en piece jointe.
+        # ✅ CORRECTION : avant, on faisait une redirection 302 vers l'URL signee Supabase.
+        # En production (dashboard servi via un proxy, navigation navigateur sans header
+        # Authorization), cette redirection cross-site empechait le navigateur de declencher
+        # le telechargement (fichier jamais recu / erreur CORS). Servir nous-memes le fichier
+        # avec Content-Disposition: attachment est la methode fiable.
+        zip_bytes = None
+        try:
+            zip_bytes = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).download(storage_path)
+        except Exception as e_dl:
+            logger.warning(f"ZIP download: echec du telechargement Storage ({e_dl}), tentative via URL signee")
+
+        if zip_bytes:
+            return send_file(io.BytesIO(zip_bytes),
+                             mimetype='application/zip',
+                             as_attachment=True,
+                             download_name=download_name)
+
+        # 2) FALLBACK : URL signee Supabase (si le telechargement direct a echoue)
         try:
             signed_url_resp = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).create_signed_url(storage_path, 300)
             signed_url = None
-            if signed_url_resp:
-                signed_url = signed_url_resp.get('signedURL') or signed_url_resp.get('Signed URL') or signed_url_resp.get('signedUrl')
+            if isinstance(signed_url_resp, dict):
+                signed_url = (signed_url_resp.get('signedURL') or
+                              signed_url_resp.get('signedUrl') or
+                              signed_url_resp.get('Signed URL') or
+                              signed_url_resp.get('url') or
+                              (signed_url_resp.get('data') or {}).get('signedURL'))
             if signed_url:
-                # ✅ Le navigateur est redirige vers Supabase ; pas besoin de JWT ici
-                # (l'URL signee est elle-meme le jeton d'autorisation, valide 5 min)
                 resp = make_response(redirect(signed_url, code=302))
                 resp.headers['Cache-Control'] = 'no-store'
                 return resp
-            logger.warning("ZIP download: create_signed_url n'a pas renvoye d'URL, fallback streaming")
-        except Exception as e_url:
-            logger.warning(f"ZIP download: URL signee indisponible ({e_url}), fallback streaming")
-
-        # 2) FALLBACK : telecharger le ZIP depuis Storage et le servir en streaming
-        # (le navigateur ne peut pas mettre de header Authorization, donc cette route
-        # accepte aussi le token en query param ?token=...)
-        zip_bytes = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).download(storage_path)
-        if not zip_bytes:
             return jsonify({'error': 'Impossible de recuperer le ZIP depuis le stockage'}), 500
-        return send_file(io.BytesIO(zip_bytes),
-                         mimetype='application/zip',
-                         as_attachment=True,
-                         download_name=download_name)
+        except Exception as e_url:
+            logger.error(f"ZIP download: URL signee indisponible egalement ({e_url})")
+            return jsonify({'error': 'Impossible de recuperer le ZIP depuis le stockage'}), 500
     except Exception as e:
         logger.error(f"Erreur download_zip_dossiers: {e}")
         return jsonify({'error': str(e)}), 500
