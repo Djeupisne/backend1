@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tableau de Bord – Recrutement | RecrutBank</title>
+<style>
+:root{--primary:#1a3a5c;--primary-hover:#152d47;--primary-light:#e8eef5;--primary-soft:#f3f7fb;--success:#16a34a;--success-light:#dcfce7;--success-soft:#f0fdf4;--warning:#d97706;--warning-light:#fef3c7;--warning-soft:#fffbeb;--danger:#dc2626;--danger-light:#fee2e2;--danger-soft:#fef2f2;--info:#2563eb;--info-light:#dbeafe;--info-soft:#eff6ff;--purple:#7c3aed;--purple-light:#ede9fe;--text:#1a2433;--text-secondary:#475569;--text-muted:#94a3b8;--border:#e2e8f0;--border-soft:#eef2f7;--bg-light:#f8fafc;--bg-white:#ffffff;--shadow-sm:0 1px 2px rgba(15,23,42,.04);--shadow:0 2px 10px rgba(15,23,42,.06);--shadow-md:0 6px 20px rgba(15,23,42,.08);--shadow-lg:0 12px 32px rgba(15,23,42,.12);--radius:10px;--radius-lg:14px;--radius-xl:18px;--sidebar-width:248px;--sidebar-collapsed:72px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);color:var(--text);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh}
+button{font-family:inherit}
+.navbar{background:linear-gradient(135deg,#1a3a5c 0%,#2563eb 130%);color:#fff;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 1.75rem;position:sticky;top:0;z-index:1000;box-shadow:0 4px 18px rgba(26,58,92,.25)}
+.brand{display:flex;align-items:center;gap:.85rem}
+.brand-icon{width:38px;height:38px;background:rgba(255,255,255,.16);border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:1.25rem}
+.brand-text .name{font-size:1.05rem;font-weight:700}
+.brand-text .tag{font-size:.68rem;opacity:.75;text-transform:uppercase;letter-spacing:.8px}
+.nav-links{display:flex;align-items:center;gap:1rem}
+.nav-user{font-size:.85rem;color:rgba(255,255,255,.9);display:flex;align-items:center;gap:.5rem}
+.nav-user .dot{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+.dash-layout{display:grid;grid-template-columns:var(--sidebar-width) 1fr;min-height:calc(100vh - 64px);transition:grid-template-columns .3s ease}
+.dash-layout.collapsed{grid-template-columns:var(--sidebar-collapsed) 1fr}
+.sidebar{background:var(--bg-white);border-right:1px solid var(--border);position:sticky;top:64px;height:calc(100vh - 64px);overflow-y:auto;overflow-x:hidden;transition:width .3s ease;z-index:100;display:flex;flex-direction:column}
+.sidebar::-webkit-scrollbar{width:4px}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.sidebar-toggle{position:absolute;top:16px;right:8px;width:26px;height:26px;background:var(--bg-white);border:1px solid var(--border);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.75rem;color:var(--text-secondary);box-shadow:var(--shadow-sm);z-index:10;transition:all .3s ease;padding:0}
+.sidebar-toggle:hover{background:var(--primary);color:#fff;border-color:var(--primary)}
+.dash-layout.collapsed .sidebar-toggle{transform:rotate(180deg)}
+.sidebar-user{padding:1rem 1.25rem 1rem;border-bottom:1px solid var(--border-soft);display:flex;align-items:center;gap:.8rem;transition:all .3s;flex-shrink:0}
+.dash-layout.collapsed .sidebar-user{padding:.8rem .5rem;justify-content:center}
+.dash-layout.collapsed .sidebar-user .u-name,.dash-layout.collapsed .sidebar-user .u-role{display:none}
+.avatar{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--primary),var(--info));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;flex-shrink:0}
+.u-name{font-weight:600;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-role{font-size:.72rem;color:var(--text-muted);white-space:nowrap}
+.sidebar nav{display:flex;flex-direction:column;gap:3px;padding:.75rem;flex:1;transition:all .3s}
+.dash-layout.collapsed .sidebar nav{padding:.5rem;align-items:center}
+.sidebar nav a{display:flex;align-items:center;gap:.75rem;padding:.65rem .85rem;color:var(--text-secondary);text-decoration:none;font-size:.85rem;font-weight:500;border-radius:var(--radius);transition:all .18s;white-space:nowrap;overflow:hidden}
+.dash-layout.collapsed .sidebar nav a{padding:.65rem;justify-content:center}
+.sidebar nav a:hover{background:var(--bg-light);color:var(--text)}
+.sidebar nav a.active{background:var(--primary-light);color:var(--primary);font-weight:600}
+.sidebar nav a .nav-text{transition:opacity .2s}
+.dash-layout.collapsed .sidebar nav a .nav-text{opacity:0;width:0;overflow:hidden}
+.sidebar-foot{padding:1rem 1.25rem;font-size:.7rem;color:var(--text-muted);line-height:1.6;border-top:1px solid var(--border-soft);flex-shrink:0;transition:all .3s}
+.dash-layout.collapsed .sidebar-foot{padding:.5rem;text-align:center}
+.dash-layout.collapsed .sidebar-foot .model-chip,.dash-layout.collapsed .sidebar-foot div:not(:first-child){display:none}
+.sidebar-foot .model-chip{display:inline-flex;align-items:center;background:var(--purple-light);color:var(--purple);padding:.2rem .5rem;border-radius:8px;font-weight:600;font-size:.65rem;margin-top:.3rem}
+.dash-main{padding:2rem 2.25rem;overflow-x:hidden;min-height:calc(100vh - 64px)}
+.page-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.75rem;gap:1rem;flex-wrap:wrap}
+.dash-title{font-size:1.65rem;font-weight:800;letter-spacing:-.4px}
+.dash-subtitle{color:var(--text-muted);font-size:.88rem;margin-top:.25rem}
+.context-banner{border-radius:var(--radius-lg);padding:1rem 1.25rem;margin-bottom:1.5rem;display:flex;align-items:center;gap:.85rem;font-size:.9rem;font-weight:500;box-shadow:var(--shadow-sm)}
+.context-banner.ok{background:linear-gradient(135deg,#f0fdf4,#dcfce7);border:1px solid #bbf7d0;color:#166534}
+.context-banner.warn{background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1px solid #fde68a;color:#92400e}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:1.1rem;margin-bottom:1.6rem}
+.stat-card{background:var(--bg-white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.3rem;box-shadow:var(--shadow-sm);position:relative;overflow:hidden;transition:transform .22s,box-shadow .22s;cursor:pointer}
+.stat-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-md)}
+.stat-card::after{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:var(--primary)}
+.stat-card.amber::after{background:var(--warning)}.stat-card.green::after{background:var(--success)}.stat-card.red::after{background:var(--danger)}.stat-card.purple::after{background:var(--purple)}
+.stat-icon{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;margin-bottom:.7rem;background:var(--primary-light);color:var(--primary)}
+.stat-card.amber .stat-icon{background:var(--warning-light);color:var(--warning)}
+.stat-card.green .stat-icon{background:var(--success-light);color:var(--success)}
+.stat-card.red .stat-icon{background:var(--danger-light);color:var(--danger)}
+.stat-card.purple .stat-icon{background:var(--purple-light);color:var(--purple)}
+.stat-value{font-size:2rem;font-weight:800;letter-spacing:-1px;line-height:1}
+.stat-value.color-blue{color:var(--primary)}.stat-value.color-amber{color:var(--warning)}.stat-value.color-green{color:var(--success)}.stat-value.color-red{color:var(--danger)}.stat-value.color-purple{color:var(--purple)}
+.stat-label{font-size:.74rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px;margin-top:.35rem}
+.stat-hint{font-size:.72rem;color:var(--text-muted);margin-top:.4rem}
+.chart-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:1.1rem;margin-bottom:1.6rem}
+@media (max-width:1024px){.chart-grid{grid-template-columns:1fr}}
+.chart-box{background:var(--bg-white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.4rem;box-shadow:var(--shadow-sm)}
+.chart-box h4{font-size:.95rem;font-weight:700;margin-bottom:1.1rem}
+.donut-wrap{position:relative;width:190px;height:190px;margin:0 auto 1.1rem}
+.donut-wrap svg{transform:rotate(-90deg)}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-center .dn{font-size:2rem;font-weight:800;letter-spacing:-1px}
+.donut-center .dl{font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:.55rem 1rem;justify-content:center;font-size:.78rem;color:var(--text-secondary)}
+.chart-legend span{display:inline-flex;align-items:center;gap:.35rem;cursor:pointer;padding:.25rem .5rem;border-radius:8px;transition:background .15s}
+.chart-legend span:hover{background:var(--bg-light)}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.legend-val{font-weight:700;color:var(--text)}
+.bar-chart{display:flex;flex-direction:column;gap:.85rem}
+.bar-row{display:flex;align-items:center;gap:.85rem;font-size:.8rem}
+.bar-label{width:165px;min-width:165px;font-weight:600;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-track{flex:1;height:10px;background:var(--bg-light);border-radius:6px;overflow:hidden}
+.bar-fill{height:100%;background:linear-gradient(90deg,var(--primary),var(--info));border-radius:6px;transition:width .6s ease;min-width:4px}
+.bar-val{width:38px;text-align:right;font-weight:800;font-size:.85rem}
+.action-section{border-radius:var(--radius-lg);padding:1.3rem 1.4rem;margin-bottom:1.1rem;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;color:#fff}
+.action-section.export{background:linear-gradient(135deg,#1e3a5c 0%,#2563eb 100%)}
+.action-section.dossier{background:linear-gradient(135deg,#059669 0%,#10b981 100%)}
+.action-section.reanalyze{background:linear-gradient(135deg,#d97706 0%,#f59e0b 100%)}
+.action-section h3{color:#fff;font-size:1rem;font-weight:700}
+.action-section .as-sub{color:rgba(255,255,255,.85);font-size:.78rem;margin-top:.2rem;font-weight:400}
+.export-controls{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;justify-content:flex-end}
+.export-controls .form-control{background:rgba(255,255,255,.95);border:none;color:var(--text)}
+.export-buttons{display:flex;gap:.45rem;flex-wrap:wrap}
+.export-btn{padding:.55rem .95rem;border:none;border-radius:9px;font-weight:700;font-size:.78rem;cursor:pointer;transition:all .18s;display:inline-flex;align-items:center;background:rgba(255,255,255,.18);color:#fff}
+.export-btn:hover{background:rgba(255,255,255,.3);transform:translateY(-1px)}
+.export-btn.solid{background:#fff;color:var(--primary)}
+.export-btn.solid:hover{background:#f1f5f9}
+.chips-bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.1rem}
+.chip{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .9rem;border-radius:22px;font-size:.8rem;font-weight:600;border:1.5px solid var(--border);background:var(--bg-white);color:var(--text-secondary);cursor:pointer;transition:all .15s}
+.chip:hover{border-color:var(--text-muted);background:var(--bg-light)}
+.chip.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.chip .chip-count{background:rgba(0,0,0,.08);padding:.05rem .45rem;border-radius:10px;font-size:.72rem}
+.chip.active .chip-count{background:rgba(255,255,255,.25)}
+.card{background:var(--bg-white);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);overflow:hidden}
+.card-header{padding:1.1rem 1.35rem;border-bottom:1px solid var(--border-soft);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.7rem}
+.card-title{font-size:1rem;font-weight:700;display:flex;align-items:center;gap:.5rem}
+.filter-bar{display:flex;gap:.55rem;padding:1rem 1.35rem;border-bottom:1px solid var(--border-soft);flex-wrap:wrap;align-items:center;background:var(--primary-soft)}
+.form-control{padding:.5rem .75rem;border:1px solid var(--border);border-radius:9px;font-size:.83rem;color:var(--text);background:var(--bg-white);transition:border-color .15s,box-shadow .15s}
+.form-control:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(26,58,92,.12)}
+.form-control::placeholder{color:var(--text-muted)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+thead th{background:var(--bg-light);padding:.85rem 1rem;text-align:left;font-weight:700;color:var(--text-secondary);font-size:.7rem;text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody td{padding:.95rem 1rem;border-bottom:1px solid var(--border-soft);vertical-align:middle}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:var(--primary-soft)}
+tbody tr:last-child td{border-bottom:none}
+.cand-name{font-weight:700;font-size:.88rem}
+.cand-email{color:var(--text-muted);font-size:.76rem;margin-top:.15rem}
+.poste-cell{font-size:.8rem;color:var(--text-secondary);font-weight:500}
+.poste-full{font-size:.72rem;color:var(--text-muted);margin-top:.2rem}
+.badge{display:inline-flex;align-items:center;gap:.3rem;padding:.28rem .65rem;border-radius:20px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.badge-pending{background:var(--warning-light);color:#92400e}
+.badge-retained{background:var(--success-light);color:#166534}
+.badge-rejected{background:var(--danger-light);color:#991b1b}
+.badge-interview{background:var(--warning-light);color:#b45309}
+.badge-mrc{background:var(--purple-light);color:var(--purple);font-size:.62rem;padding:.15rem .5rem}
+.score-wrap{display:flex;flex-direction:column;gap:.3rem;min-width:120px}
+.score-line{display:flex;justify-content:space-between;align-items:center;font-size:.78rem}
+.score-num{font-weight:800}
+.score-num small{font-weight:600;color:var(--text-muted)}
+.score-bar{height:6px;background:var(--bg-light);border-radius:4px;overflow:hidden}
+.score-bar-fill{height:100%;border-radius:4px;transition:width .5s}
+.score-bar-fill.hi{background:linear-gradient(90deg,#16a34a,#4ade80)}
+.score-bar-fill.mid{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.score-bar-fill.lo{background:linear-gradient(90deg,#dc2626,#f87171)}
+.model-tag{font-size:.66rem;color:var(--purple);font-weight:600;margin-top:.6rem}
+.synth-cell{max-width:280px;font-size:.78rem;color:var(--text-secondary);line-height:1.45}
+.synth-cell .elim{color:var(--danger);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.5rem 1rem;border:1px solid transparent;border-radius:9px;font-weight:600;font-size:.82rem;cursor:pointer;transition:all .15s;text-decoration:none;white-space:nowrap}
+.btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
+.btn-sm{padding:.4rem .7rem;font-size:.78rem}
+.btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-hover)}
+.btn-success{background:var(--success);color:#fff}.btn-warning{background:var(--warning);color:#fff}
+.btn-danger{background:var(--danger);color:#fff}.btn-info{background:var(--info);color:#fff}
+.btn-outline{background:#fff;border:1px solid var(--border);color:var(--text-secondary)}
+.btn-outline:hover{background:var(--bg-light);color:var(--text)}
+.btn-ghost{background:transparent;color:var(--text-secondary);border:none}
+.btn-ghost:hover{background:var(--bg-light);color:var(--text)}
+.btn-text{background:transparent;border:none;color:var(--text-secondary);font-size:.78rem;font-weight:600;padding:.35rem .6rem;border-radius:6px;cursor:pointer}
+.btn-text:hover{background:var(--bg-light);color:var(--text)}
+.btn-text.modifier{color:var(--info)}
+.btn-text.modifier:hover{background:var(--info-light)}
+.btn-text.supprimer{color:var(--danger)}
+.btn-text.supprimer:hover{background:var(--danger-light)}
+.td-actions{display:flex;gap:.2rem;flex-wrap:wrap}
+.empty-state{text-align:center;padding:3.5rem 1rem;color:var(--text-muted)}
+.pagination-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.8rem;padding:1rem 1.35rem;border-top:1px solid var(--border-soft);background:var(--bg-light)}
+.page-info{font-size:.8rem;color:var(--text-secondary);font-weight:500}
+.page-controls{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.page-controls label{font-size:.78rem;color:var(--text-muted);font-weight:600;display:flex;align-items:center;gap:.4rem}
+.page-controls select{padding:.35rem .5rem;border:1px solid var(--border);border-radius:8px;font-size:.78rem;background:#fff}
+.page-btn{padding:.4rem .85rem;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:.78rem;font-weight:600;color:var(--text-secondary);cursor:pointer;transition:all .15s}
+.page-btn:hover:not(:disabled){background:var(--primary-light);color:var(--primary);border-color:var(--primary)}
+.page-btn:disabled{opacity:.4;cursor:not-allowed}
+.page-current{font-size:.8rem;font-weight:700;color:var(--primary);min-width:70px;text-align:center}
+.confirm-overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.6);backdrop-filter:blur(6px);z-index:4000;justify-content:center;align-items:center;padding:1rem}
+.confirm-overlay.open{display:flex}
+.confirm-box{background:var(--bg-white);border-radius:var(--radius-xl);box-shadow:0 25px 60px rgba(0,0,0,.3);max-width:440px;width:100%;padding:2.2rem 2rem;animation:confirmIn .25s ease-out;text-align:center}
+@keyframes confirmIn{from{opacity:0;transform:translateY(-20px) scale(.96)}to{opacity:1;transform:none}}
+.confirm-icon{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2rem;margin:0 auto 1.1rem}
+.confirm-icon.info{background:var(--info-light);color:var(--info)}
+.confirm-icon.warning{background:var(--warning-light);color:var(--warning)}
+.confirm-icon.danger{background:var(--danger-light);color:var(--danger)}
+.confirm-icon.success{background:var(--success-light);color:var(--success)}
+.confirm-title{font-size:1.15rem;font-weight:800;color:var(--text);margin-bottom:.6rem}
+.confirm-message{font-size:.9rem;color:var(--text-secondary);line-height:1.6;margin-bottom:1.5rem;white-space:pre-wrap}
+.confirm-actions{display:flex;gap:.7rem;justify-content:center}
+.confirm-actions .btn{min-width:120px;padding:.6rem 1.2rem}
+.loading-overlay{display:none;position:fixed;inset:0;background:rgba(255,255,255,.8);backdrop-filter:blur(4px);z-index:3500;justify-content:center;align-items:center;flex-direction:column;gap:1.2rem}
+.loading-overlay.open{display:flex}
+.spinner{width:60px;height:60px;border:5px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:1rem;font-weight:700;color:var(--text);text-align:center}
+.loading-sub{font-size:.82rem;color:var(--text-muted);text-align:center}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);z-index:2000;justify-content:center;align-items:center;padding:1.25rem}
+.modal-overlay.open{display:flex}
+.modal{background:var(--bg-white);border-radius:var(--radius-xl);box-shadow:var(--shadow-lg);max-height:92vh;overflow:hidden;display:flex;flex-direction:column;animation:modalIn .25s ease-out;max-width:980px;width:100%}
+@keyframes modalIn{from{opacity:0;transform:translateY(-16px) scale(.98)}to{opacity:1;transform:none}}
+.modal-header{padding:1.3rem 1.6rem;border-bottom:1px solid var(--border-soft);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,var(--primary-soft),#fff)}
+.modal-header h3{font-size:1.15rem;font-weight:800}
+.modal-close{background:none;border:none;font-size:1.6rem;color:var(--text-muted);cursor:pointer;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:9px;transition:all .15s}
+.modal-close:hover{background:var(--danger-light);color:var(--danger)}
+.modal-body{padding:1.5rem 1.6rem;overflow-y:auto;flex:1}
+.modal-footer{padding:1rem 1.6rem;border-top:1px solid var(--border-soft);display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;background:var(--bg-light)}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.9rem 1.4rem;margin-bottom:1.3rem}
+.info-item .lbl{font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:.2rem}
+.info-item .val{font-size:.9rem;font-weight:600}
+.decision-hero{border-radius:var(--radius-lg);padding:1.1rem 1.25rem;margin-bottom:1.2rem;border-left:5px solid var(--primary);background:var(--primary-soft)}
+.decision-hero .dh-top{font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.4rem}
+.decision-hero .dh-text{font-size:1.15rem;font-weight:800}
+.decision-hero .dh-motif{font-size:.85rem;color:var(--text-secondary);margin-top:.5rem;line-height:1.6;white-space:pre-wrap}
+.decision-hero.green{border-left-color:var(--success);background:var(--success-soft)}
+.decision-hero.amber{border-left-color:var(--warning);background:var(--warning-soft)}
+.decision-hero.red{border-left-color:var(--danger);background:var(--danger-soft)}
+.fichiers-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.3rem}
+.fichier-btn{display:inline-flex;align-items:center;gap:.4rem;padding:.5rem .9rem;border-radius:10px;font-size:.8rem;font-weight:600;border:1px solid var(--border);background:#fff;color:var(--text-secondary);cursor:pointer;transition:all .15s}
+.fichier-btn:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-soft)}
+.score-big{display:flex;align-items:center;gap:1.2rem;background:var(--bg-light);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.1rem 1.3rem;margin-bottom:1.2rem}
+.score-big .sb-num{font-size:2.4rem;font-weight:800;letter-spacing:-1.5px;line-height:1}
+.score-big .sb-max{font-size:1rem;color:var(--text-muted);font-weight:600}
+.score-big .sb-meta{flex:1}
+.score-big .sb-bar{height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin:.5rem 0}
+.score-big .sb-bar-fill{height:100%;border-radius:6px;transition:width .6s}
+.score-big .sb-labels{display:flex;justify-content:space-between;font-size:.72rem;color:var(--text-muted);font-weight:600}
+.sb-section{margin-bottom:1.1rem}
+.sb-section h4{font-size:.92rem;font-weight:700;margin-bottom:.6rem}
+.sb-row{display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;border-radius:8px;font-size:.83rem}
+.sb-row:nth-child(odd){background:var(--bg-light)}
+.sb-row .sb-label{color:var(--text-secondary);font-weight:500}
+.sb-row .sb-val{font-weight:800}
+.sb-row.total{background:var(--primary);color:#fff;font-weight:700;margin-top:.4rem}
+.sb-row.total .sb-label,.sb-row.total .sb-val{color:#fff}
+.alert-block{padding:.8rem 1rem;border-radius:10px;margin-bottom:.6rem;font-size:.83rem;line-height:1.6;border-left:4px solid}
+.alert-block.elim{background:var(--danger-soft);border-color:var(--danger);color:#991b1b}
+.alert-block.fort{background:var(--success-soft);border-color:var(--success);color:#166534}
+.alert-block.vigil{background:var(--warning-soft);border-color:var(--warning);color:#92400e}
+.alert-block.info{background:var(--info-soft);border-color:var(--info);color:#1e40af}
+.alert-block strong{display:block;margin-bottom:.3rem;font-size:.85rem}
+.alert-block ul{margin:.3rem 0 0 1.1rem;padding:0}
+.alert-block li{margin-bottom:.2rem}
+.form-group{margin-bottom:1rem}
+.form-group label{display:block;font-size:.72rem;font-weight:700;color:var(--text-secondary);margin-bottom:.4rem;text-transform:uppercase;letter-spacing:.4px}
+.form-group textarea{width:100%;min-height:90px;padding:.7rem;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:.85rem;resize:vertical}
+.form-group textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(26,58,92,.12)}
+.form-group .help-text{font-size:.72rem;color:var(--text-muted);margin-top:.3rem;font-style:italic}
+.critere-list{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.5rem}
+.critere-item{display:flex;gap:.5rem;align-items:center;background:var(--bg-light);padding:.5rem;border-radius:8px;border:1px solid var(--border-soft)}
+.critere-item input[type="text"]{flex:1;border:none;background:transparent;font-size:.85rem;padding:.3rem}
+.critere-item input[type="text"]:focus{outline:none}
+.critere-item input[type="number"]{width:70px;border:1px solid var(--border);border-radius:6px;padding:.3rem .5rem;font-size:.85rem;text-align:center}
+.critere-item input[type="number"]:focus{outline:none;border-color:var(--primary)}
+.critere-item .remove-critere{background:var(--danger-light);color:var(--danger);border:none;width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.critere-item .remove-critere:hover{background:var(--danger);color:#fff}
+.add-critere-btn{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .8rem;background:var(--primary-light);color:var(--primary);border:1px dashed var(--primary);border-radius:8px;font-size:.78rem;font-weight:600;cursor:pointer;transition:all .15s}
+.add-critere-btn:hover{background:var(--primary);color:#fff}
+.seuils-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.seuil-box{background:var(--bg-light);border:1px solid var(--border);border-radius:10px;padding:1rem;text-align:center}
+.seuil-box .seuil-label{font-size:.72rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.5rem}
+.seuil-box input{width:100%;border:2px solid var(--border);border-radius:8px;padding:.6rem;font-size:1.5rem;font-weight:800;text-align:center;color:var(--primary);background:#fff}
+.seuil-box input:focus{outline:none;border-color:var(--primary)}
+.seuil-box.prioritaire input{color:var(--success)}
+.seuil-box.potentiel input{color:var(--warning)}
+.toggle-statut{display:flex;align-items:center;gap:.75rem;padding:.8rem 1rem;background:var(--bg-light);border-radius:10px;border:1px solid var(--border)}
+.toggle-switch{position:relative;width:52px;height:28px;flex-shrink:0}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;cursor:pointer;inset:0;background:#cbd5e1;border-radius:28px;transition:.3s}
+.toggle-slider:before{content:"";position:absolute;height:22px;width:22px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s}
+.toggle-switch input:checked + .toggle-slider{background:var(--success)}
+.toggle-switch input:checked + .toggle-slider:before{transform:translateX(24px)}
+.toggle-label{font-size:.88rem;font-weight:600}
+.toggle-label.open{color:var(--success)}
+.toggle-label.closed{color:var(--danger)}
+.section-divider{border:none;border-top:1px dashed var(--border);margin:1.5rem 0}
+.critere-section{background:var(--bg-light);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:.8rem}
+.critere-section h5{font-size:.82rem;font-weight:700;color:var(--text);margin-bottom:.6rem;display:flex;align-items:center;gap:.5rem}
+.critere-section .help{font-size:.7rem;color:var(--text-muted);margin-bottom:.6rem;font-style:italic}
+.floating-progress{position:fixed;bottom:24px;right:24px;width:360px;background:var(--bg-white);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);padding:1.25rem;z-index:1500;display:none;border-left:4px solid var(--warning)}
+.floating-progress.active{display:block;animation:slideUp .3s ease-out}
+.floating-progress.completed{border-left-color:var(--success)}
+@keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.fp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem;font-weight:700;font-size:.9rem}
+.fp-head .spin{display:inline-block;animation:spin 1.6s linear infinite}
+.progress-bar-bg{background:#e5e7eb;height:8px;border-radius:5px;overflow:hidden;margin-bottom:.5rem}
+.progress-bar-fill{background:linear-gradient(90deg,#d97706,#f59e0b);height:100%;width:0%;transition:width .5s;border-radius:5px}
+.floating-progress.completed .progress-bar-fill{background:linear-gradient(90deg,#16a34a,#22c55e)}
+.fp-detail{font-size:.76rem;color:var(--text-muted);line-height:1.5}
+.toast-container{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);z-index:5000;display:flex;flex-direction:column;gap:.5rem;align-items:center}
+.toast{background:var(--bg-white);border:1px solid var(--border);border-left:4px solid var(--primary);padding:.8rem 1.2rem;border-radius:10px;box-shadow:var(--shadow-lg);min-width:280px;max-width:440px;animation:toastIn .3s ease-out;font-size:.86rem;font-weight:500}
+.toast.success{border-left-color:var(--success)}.toast.error{border-left-color:var(--danger)}.toast.info{border-left-color:var(--info)}
+@keyframes toastIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (max-width:992px){.dash-layout{grid-template-columns:1fr!important}.sidebar{display:none}.dash-main{padding:1.25rem}.action-section{flex-direction:column;align-items:stretch}.export-controls{justify-content:flex-start;width:100%}.floating-progress{width:calc(100% - 2rem);left:1rem;right:1rem}}
+@media (max-width:576px){.export-buttons{flex-direction:column;width:100%}.export-btn{width:100%}.td-actions{flex-direction:column}.td-actions .btn{width:100%}.stats-grid{grid-template-columns:repeat(2,1fr)}.seuils-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav class="navbar">
+<div class="brand"><div class="brand-icon">🏦</div><div class="brand-text"><div class="name">RecrutBank</div><div class="tag">Espace Recruteur</div></div></div>
+<div class="nav-links">
+<span class="nav-user"><span class="dot"></span><span id="nav-nom"></span></span>
+<button class="btn btn-sm" style="background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.25)" onclick="logout()">Déconnexion</button>
+</div>
+</nav>
+
+<div class="dash-layout" id="dash-layout">
+<aside class="sidebar">
+<button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" title="Replier/Déplier">◀</button>
+<div class="sidebar-user"><div class="avatar" id="sidebar-avatar">R</div><div><div class="u-name" id="sidebar-nom">Recruteur</div><div class="u-role">Responsable RH</div></div></div>
+<nav>
+<a href="#" id="nav-overview" class="active" onclick="showSection('overview',this);return false"><span class="nav-text">📊 Vue d'ensemble</span><span style="display:none" class="nav-icon-only">📊</span></a>
+<a href="#" id="nav-candidats" onclick="showSection('candidats',this);return false"><span class="nav-text">👥 Candidats</span><span style="display:none" class="nav-icon-only">👥</span></a>
+<a href="#" id="nav-postes" onclick="showSection('postes',this);return false"><span class="nav-text">⚙️ Gestion des Postes</span><span style="display:none" class="nav-icon-only">⚙️</span></a>
+</nav>
+<div class="sidebar-foot">
+<div>Moteur d'analyse</div>
+<span class="model-chip" id="sidebar-model">Chargement…</span>
+<div style="margin-top:.4rem;font-size:.65rem">Analyse automatisée des dossiers</div>
+</div>
+</aside>
+
+<main class="dash-main">
+<div id="section-overview">
+<div class="page-header"><div><h1 class="dash-title">Vue d'ensemble</h1><p class="dash-subtitle">Synthèse des candidatures et indicateurs clés</p></div><button class="btn btn-primary btn-sm" onclick="refreshAll()">Actualiser</button></div>
+<div id="context-banner" class="context-banner ok"><span class="cb-text">Tout est à jour - aucune analyse en attente.</span></div>
+<div class="stats-grid">
+<div class="stat-card" onclick="quickFilter('')"><div class="stat-icon">👥</div><div class="stat-value color-blue" id="s-total">–</div><div class="stat-label">Candidatures</div><div class="stat-hint">Tous postes confondus</div></div>
+<div class="stat-card amber" onclick="quickFilter('en_attente')"><div class="stat-icon">⌛</div><div class="stat-value color-amber" id="s-attente">–</div><div class="stat-label">En attente</div><div class="stat-hint">À analyser</div></div>
+<div class="stat-card green" onclick="quickFilter('retenu')"><div class="stat-icon">✔</div><div class="stat-value color-green" id="s-retenu">–</div><div class="stat-label">Retenus</div><div class="stat-hint">Entretien prioritaire</div></div>
+<div class="stat-card purple" onclick="quickFilter('entretien')"><div class="stat-icon">🗓</div><div class="stat-value color-purple" id="s-entretien">–</div><div class="stat-label">Entretiens</div><div class="stat-hint">Vivier à évaluer</div></div>
+<div class="stat-card red" onclick="quickFilter('rejete')"><div class="stat-icon">✖</div><div class="stat-value color-red" id="s-rejete">–</div><div class="stat-label">Rejetés</div><div class="stat-hint">Critères non atteints</div></div>
+</div>
+<div class="chart-grid">
+<div class="chart-box"><h4>Répartition par statut</h4>
+<div class="donut-wrap"><svg viewBox="0 0 36 36" width="190" height="190">
+<circle cx="18" cy="18" r="15.915" fill="none" stroke="#eef2f7" stroke-width="3.6"/>
+<circle id="arc-attente" cx="18" cy="18" r="15.915" fill="none" stroke="#d97706" stroke-width="3.6" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+<circle id="arc-retenu" cx="18" cy="18" r="15.915" fill="none" stroke="#16a34a" stroke-width="3.6" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+<circle id="arc-entretien" cx="18" cy="18" r="15.915" fill="none" stroke="#2563eb" stroke-width="3.6" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+<circle id="arc-rejete" cx="18" cy="18" r="15.915" fill="none" stroke="#dc2626" stroke-width="3.6" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+</svg><div class="donut-center"><span class="dn" id="donut-total">0</span><span class="dl">total</span></div></div>
+<div class="chart-legend" id="donut-legend"></div>
+</div>
+<div class="chart-box"><h4>Candidatures par poste</h4><div class="bar-chart" id="bar-chart"><div class="empty-state"><p>Chargement…</p></div></div></div>
+</div>
+<div class="action-section export">
+<div><h3>Exporter les rapports</h3><p class="as-sub">Téléchargez les données filtrées au format de votre choix</p></div>
+<div class="export-controls">
+<select id="export-poste-select" class="form-control" style="max-width:200px"><option value="">Tous les postes</option></select>
+<select id="export-statut-select" class="form-control" style="max-width:150px"><option value="">Tous statuts</option><option value="en_attente">En attente</option><option value="retenu">Retenu</option><option value="entretien">Entretien</option><option value="rejete">Rejeté</option></select>
+<input type="date" id="export-date-start" class="form-control" style="max-width:140px"><input type="date" id="export-date-end" class="form-control" style="max-width:140px">
+<input type="number" id="export-min-score" class="form-control" style="max-width:90px" placeholder="Score min">
+<div class="export-buttons">
+<button class="export-btn solid" onclick="confirmExport('excel')">Excel</button>
+<button class="export-btn solid" onclick="confirmExport('csv')">CSV</button>
+<button class="export-btn solid" onclick="confirmExport('pdf')">PDF</button>
+<button class="export-btn solid" onclick="confirmExport('word')">Word</button>
+</div>
+</div>
+</div>
+<div class="action-section dossier">
+<div><h3>Dossiers candidats</h3><p class="as-sub">Téléchargez les pièces jointes (CV, lettres, certificats) en ZIP</p></div>
+<div class="export-controls">
+<select id="dossier-poste-select" class="form-control" style="max-width:200px"><option value="">Tous les postes</option></select>
+<input type="date" id="dossier-date-start" class="form-control" style="max-width:140px"><input type="date" id="dossier-date-end" class="form-control" style="max-width:140px">
+<button class="export-btn solid" style="color:#059669" onclick="confirmDownloadZip()">Télécharger ZIP</button>
+</div>
+</div>
+<div class="action-section reanalyze">
+<div><h3>Réanalyse des postes actifs</h3><p class="as-sub" id="reanalyze-info-text">Relance l'analyse uniquement pour les postes ouverts</p></div>
+<div class="export-controls">
+<select id="reanalyze-poste-select" class="form-control" style="max-width:230px"><option value="">Tous les postes actifs</option></select>
+<button class="export-btn solid" style="color:#d97706" onclick="confirmManualReanalyze()">Lancer la réanalyse</button>
+<span id="reanalyze-status" class="export-btn solid" style="display:none;color:#d97706"></span>
+</div>
+</div>
+<div class="card" style="margin-top:1.4rem">
+<div class="card-header"><h3 class="card-title">Dernières candidatures</h3><button class="btn btn-ghost btn-sm" onclick="showSection('candidats',document.getElementById('nav-candidats'))">Voir tout →</button></div>
+<div id="recent-table"><div class="empty-state"><p>Chargement…</p></div></div>
+</div>
+</div>
+
+<div id="section-candidats" style="display:none">
+<div class="page-header"><div><h1 class="dash-title">Gestion des Candidats</h1><p class="dash-subtitle">Consultez, évaluez et gérez les dossiers</p></div></div>
+<div class="card">
+<div class="filter-bar">
+<input class="form-control" id="f-search" placeholder="Rechercher nom, email, dossier…" oninput="applyFiltersDebounced()" style="min-width:220px">
+<select class="form-control" id="f-poste" onchange="applyFilters()"><option value="">Tous les postes</option></select>
+<select class="form-control" id="f-statut" onchange="applyFilters()"><option value="">Tous statuts</option><option value="en_attente">En attente</option><option value="retenu">Retenu</option><option value="entretien">Entretien</option><option value="rejete">Rejeté</option></select>
+<input class="form-control" id="f-date-start" type="date" onchange="applyFilters()" style="max-width:145px">
+<input class="form-control" id="f-date-end" type="date" onchange="applyFilters()" style="max-width:145px">
+<input class="form-control" id="f-min-score" type="number" placeholder="Score min" onchange="applyFilters()" style="max-width:90px">
+<button class="btn btn-primary btn-sm" onclick="fetchCandidats()">Actualiser</button>
+</div>
+<div class="chips-bar" id="chips-bar"></div>
+<div class="table-wrap"><table><thead><tr>
+<th>Candidat</th><th>Poste visé</th><th>Date</th><th>Statut</th><th>Score / Décision</th><th>Synthèse</th><th>Actions</th>
+</tr></thead><tbody id="candidats-tbody"><tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">Chargement…</td></tr></tbody></table></div>
+<div class="pagination-bar" id="pagination-bar" style="display:none">
+<div class="page-info" id="page-info"></div>
+<div class="page-controls">
+<label>Par page
+<select id="page-size" onchange="changePageSize(this.value)"><option value="10">10</option><option value="15">15</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option></select>
+</label>
+<button class="page-btn" id="btn-prev" onclick="prevPage()">Précédent</button>
+<span class="page-current" id="page-current">Page 1</span>
+<button class="page-btn" id="btn-next" onclick="nextPage()">Suivant</button>
+</div>
+</div>
+</div>
+</div>
+
+<div id="section-postes" style="display:none">
+<div class="page-header">
+<div>
+<h1 class="dash-title">Gestion des Postes et Critères</h1>
+<p class="dash-subtitle">Ajoutez, clôturez ou modifiez les règles d'évaluation des postes</p>
+</div>
+<button class="btn btn-primary" onclick="openPosteModal()">➕ Ajouter un poste</button>
+</div>
+<div class="card">
+<div class="table-wrap">
+<table>
+<thead><tr><th>Poste</th><th>Statut</th><th>Score Max</th><th>Seuils</th><th>Actions</th></tr></thead>
+<tbody id="postes-tbody"><tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--text-muted)">Chargement...</td></tr></tbody>
+</table>
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<div class="confirm-overlay" id="confirm-overlay">
+<div class="confirm-box">
+<div class="confirm-icon" id="confirm-icon">⚠</div>
+<div class="confirm-title" id="confirm-title">Confirmation</div>
+<div class="confirm-message" id="confirm-message">Êtes-vous sûr ?</div>
+<div class="confirm-actions">
+<button class="btn btn-outline" onclick="closeConfirm(false)">Annuler</button>
+<button class="btn btn-primary" id="confirm-ok-btn" onclick="closeConfirm(true)">Confirmer</button>
+</div>
+</div>
+</div>
+
+<div class="loading-overlay" id="loading-overlay">
+<div class="spinner"></div>
+<div class="loading-text" id="loading-text">Chargement en cours…</div>
+<div class="loading-sub" id="loading-sub">Veuillez patienter</div>
+</div>
+
+<div class="modal-overlay" id="modal-candidat"><div class="modal">
+<div class="modal-header"><h3 id="modal-title">Dossier</h3><button class="modal-close" onclick="closeModal()">×</button></div>
+<div class="modal-body">
+<div class="info-grid" id="modal-infos"></div>
+<div class="fichiers-row" id="modal-fichiers"></div>
+<div class="decision-hero" id="decision-hero"><div class="dh-top">Décision</div><div class="dh-text" id="modal-decision-text"></div><div class="dh-motif" id="modal-decision-motif"></div></div>
+<div class="score-big" id="score-big"></div>
+<div class="sb-section"><h4>Détail des critères</h4><div id="analyse-content"></div></div>
+<div class="sb-section"><h4>Motifs détaillés</h4><div id="motifs-content"></div></div>
+<div class="form-group"><label>Notes internes</label><textarea id="modal-note" placeholder="Observations, points forts, réserves…"></textarea></div>
+</div>
+<div class="modal-footer">
+<button class="btn btn-success btn-sm" onclick="confirmUpdateStatut('retenu')">Retenir</button>
+<button class="btn btn-warning btn-sm" onclick="confirmUpdateStatut('entretien')">Entretien</button>
+<button class="btn btn-danger btn-sm" onclick="confirmUpdateStatut('rejete')">Rejeter</button>
+<button class="btn btn-info btn-sm" onclick="openEmailModal()">Email</button>
+<button class="btn btn-outline btn-sm" onclick="confirmReanalyzeOne()">Réanalyser</button>
+<button class="btn btn-ghost btn-sm" onclick="closeModal()">Fermer</button>
+</div>
+</div></div>
+
+<div class="modal-overlay" id="modal-email"><div class="modal" style="max-width:620px">
+<div class="modal-header"><h3>Préparer l'Email</h3><button class="modal-close" onclick="document.getElementById('modal-email').classList.remove('open')">×</button></div>
+<div class="modal-body">
+<div class="form-group"><label>Type de message</label><select class="form-control" id="email-type" onchange="buildEmail()" style="width:100%"><optgroup label="Poste MRC (seuils 11/9)"><option value="prioritaire">Entretien prioritaire (11-14)</option><option value="vivier">Vivier de réserve (9-10)</option><option value="refus">Refus</option></optgroup><optgroup label="Postes classiques"><option value="prioritaire">Entretien prioritaire</option><option value="vivier">Potentiel à évaluer</option><option value="refus">Refus</option></optgroup></select></div>
+<div class="alert-block info"><strong>Destinataire</strong><div id="ep-to"></div></div>
+<div class="form-group"><label>Objet</label><input class="form-control" id="ep-subject" style="width:100%"></div>
+<div class="form-group"><label>Corps</label><textarea id="ep-body" style="min-height:200px;width:100%;padding:.7rem;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:.85rem;resize:vertical"></textarea></div>
+</div>
+<div class="modal-footer"><button class="btn btn-primary btn-sm" onclick="copyEmail()">Copier</button><button class="btn btn-info btn-sm" onclick="openMailClient()">Ouvrir dans Mail</button><button class="btn btn-ghost btn-sm" onclick="document.getElementById('modal-email').classList.remove('open')">Fermer</button></div>
+</div></div>
+
+<div class="modal-overlay" id="modal-poste">
+<div class="modal" style="max-width:850px">
+<div class="modal-header">
+<h3 id="modal-poste-title">➕ Ajouter un nouveau poste</h3>
+<button class="modal-close" onclick="closePosteModal()">×</button>
+</div>
+<div class="modal-body">
+<div class="form-group">
+<label>📌 Nom du poste *</label>
+<input type="text" id="poste-nom" class="form-control" placeholder="Ex: Chef de Division MRC" style="font-size:.95rem;font-weight:600">
+<div class="help-text">Le nom exact qui apparaîtra aux candidats</div>
+</div>
+<div class="form-group">
+<label>📝 Description courte</label>
+<input type="text" id="poste-desc" class="form-control" placeholder="Ex: Pilotage du segment MNC/Corporate">
+<div class="help-text">Une phrase pour décrire le poste (affichée sur le portail candidat)</div>
+</div>
+<hr class="section-divider">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem">
+<div class="form-group" style="margin-bottom:0">
+<label>🟢 Statut du poste</label>
+<div class="toggle-statut">
+<label class="toggle-switch">
+<input type="checkbox" id="poste-is-actif" checked onchange="updateToggleLabel()">
+<span class="toggle-slider"></span>
+</label>
+<span class="toggle-label open" id="toggle-label-text">Ouvert au recrutement</span>
+</div>
+</div>
+<div class="form-group" style="margin-bottom:0">
+<label>🎯 Score maximum total</label>
+<input type="number" id="poste-score-max" class="form-control" value="14" min="1" max="100" style="font-size:1.2rem;font-weight:700;text-align:center">
+<div class="help-text">Le score total possible pour ce poste</div>
+</div>
+</div>
+<div class="form-group">
+<label>🎚️ Seuils de décision</label>
+<div class="seuils-grid">
+<div class="seuil-box prioritaire">
+<div class="seuil-label">✅ Entretien prioritaire</div>
+<input type="number" id="seuil-prioritaire" value="11" min="0" max="100">
+<div class="help-text">Score minimum pour être retenu en priorité</div>
+</div>
+<div class="seuil-box potentiel">
+<div class="seuil-label">🟡 Potentiel à évaluer</div>
+<input type="number" id="seuil-potentiel" value="7" min="0" max="100">
+<div class="help-text">Score minimum pour être convoqué en entretien</div>
+</div>
+</div>
+<div class="help-text" style="margin-top:.5rem">En dessous du seuil "Potentiel", le candidat est automatiquement rejeté</div>
+</div>
+<hr class="section-divider">
+<div class="critere-section">
+<h5>🔴 Critères éliminatoires</h5>
+<div class="help">Si un candidat ne respecte PAS l'un de ces critères, il est automatiquement rejeté.</div>
+<div class="critere-list" id="liste-eliminatoire"></div>
+<button class="add-critere-btn" onclick="ajouterCritere('liste-eliminatoire')">➕ Ajouter un critère</button>
+</div>
+<div class="critere-section">
+<h5>🟠 Points à vérifier dans le CV</h5>
+<div class="help">Éléments que le système doit rechercher dans le CV.</div>
+<div class="critere-list" id="liste-a-verifier"></div>
+<button class="add-critere-btn" onclick="ajouterCritere('liste-a-verifier')">➕ Ajouter un point</button>
+</div>
+<div class="critere-section">
+<h5>🟡 Signaux forts (candidat prioritaire)</h5>
+<div class="help">Éléments qui font monter le score.</div>
+<div class="critere-list" id="liste-signaux-forts"></div>
+<button class="add-critere-btn" onclick="ajouterCritere('liste-signaux-forts')">➕ Ajouter un signal</button>
+</div>
+<div class="critere-section">
+<h5>⚠️ Points d'attention</h5>
+<div class="help">Éléments qui doivent alerter le recruteur.</div>
+<div class="critere-list" id="liste-points-attention"></div>
+<button class="add-critere-btn" onclick="ajouterCritere('liste-points-attention')">➕ Ajouter un point</button>
+</div>
+<hr class="section-divider">
+<div class="critere-section">
+<h5>📊 Grille de notation</h5>
+<div class="help">Définissez les critères de notation et leur score maximum. La somme doit égaler le score total.</div>
+<div id="liste-scores-max"></div>
+<button class="add-critere-btn" onclick="ajouterScore()">➕ Ajouter un critère de notation</button>
+<div style="margin-top:.8rem;padding:.6rem;background:var(--primary-light);border-radius:8px;font-size:.82rem;font-weight:600;color:var(--primary)">
+Total actuel : <span id="total-scores">0</span> / <span id="total-max">14</span>
+</div>
+</div>
+</div>
+<div class="modal-footer">
+<button class="btn btn-primary" onclick="confirmSavePoste()">💾 Sauvegarder le poste</button>
+<button class="btn btn-outline" onclick="closePosteModal()">Annuler</button>
+</div>
+</div>
+</div>
+
+<div id="floating-progress" class="floating-progress"><div class="fp-head"><span><span class="spin">⟳</span> <span id="floating-progress-title">Réanalyse…</span></span><span id="floating-progress-count">0/0</span></div><div class="progress-bar-bg"><div id="floating-progress-bar" class="progress-bar-fill"></div></div><div id="floating-progress-detail" class="fp-detail">Préparation…</div></div>
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+var API=window.location.hostname==="localhost"?"http://localhost:5000/api":"https://backend1-1-lwnw.onrender.com/api";
+var API_KEY='cle-secrete-cdotchad-2024';
+
+var jwtToken=localStorage.getItem('rh_token');
+var allCandidats=[],currentC=null,reanalyzePollingInterval=null,postesActifs=[],zipJobId=null,zipPollingInterval=null,filterTimeout=null;
+var filteredData=[],currentPage=1,pageSize=20;
+var confirmCallback=null;
+var allPostesConfig=[];
+var posteEnEdition=null;
+
+var POSTES_CONFIG={
+"Chef de Division MRC (Multinationale et Regionale Corporate)":{max:14,prioritaire:11,potentiel:9},
+"Chef de Division Local Corporate":{max:14,prioritaire:11,potentiel:7},
+"Data Analyst Finance":{max:14,prioritaire:11,potentiel:7},
+"Responsable Administration de Credit":{max:11,prioritaire:10,potentiel:7},
+"Charge(e) d'Administration de Credit":{max:9,prioritaire:8,potentiel:6},
+"Analyste Credit CCB":{max:10,prioritaire:8,potentiel:6},
+"Archiviste (Administration Credit)":{max:7,prioritaire:6,potentiel:4},
+"Senior Finance Officer":{max:9,prioritaire:8,potentiel:6},
+"Market Risk Officer":{max:8,prioritaire:7,potentiel:5},
+"IT Reseau & Infrastructure":{max:9,prioritaire:8,potentiel:6},
+"Auditeur interne":{max:9,prioritaire:8,potentiel:6},
+"Chef service controle des engagements":{max:13,prioritaire:10,potentiel:7},
+"Chef service IT (maintenance/support)":{max:10,prioritaire:8,potentiel:6},
+"Chef service finance":{max:10,prioritaire:8,potentiel:6},
+"Chef service risques de marche":{max:10,prioritaire:8,potentiel:6},
+"Chef service reporting reglementaire":{max:10,prioritaire:8,potentiel:6},
+"Chef de Section Compensation":{max:10,prioritaire:8,potentiel:6}
+};
+var SHORT_POSTE={
+"Chef de Division MRC (Multinationale et Regionale Corporate)":"Chef de Division MRC",
+"Chef de Division Local Corporate":"Chef de Division Local",
+"Charge(e) d'Administration de Credit":"Admin. de Crédit",
+"Responsable Administration de Credit":"Resp. Admin. Crédit",
+"Analyste Credit CCB":"Analyste Crédit CCB",
+"Archiviste (Administration Credit)":"Archiviste",
+"Market Risk Officer":"Market Risk",
+"IT Reseau & Infrastructure":"IT Réseau",
+"Chef service controle des engagements":"Chef Ctrl. Engagements",
+"Chef service IT (maintenance/support)":"Chef IT Support",
+"Chef service risques de marche":"Chef Risques Marché",
+"Chef service reporting reglementaire":"Chef Reporting Réglo",
+"Chef de Section Compensation":"Chef Compensation"
+};
+function shortPoste(p){return SHORT_POSTE[p]||p;}
+function isMRC(p){return p&&p.indexOf('MRC')!==-1;}
+
+if(!jwtToken){window.location.href='login.html';}
+var nomRH=localStorage.getItem('rh_nom')||'Recruteur';
+document.getElementById('nav-nom').textContent=nomRH;
+document.getElementById('sidebar-nom').textContent=nomRH;
+document.getElementById('sidebar-avatar').textContent=nomRH.charAt(0).toUpperCase();
+function logout(){localStorage.clear();window.location.href='login.html';}
+
+function authH(){return{'Authorization':'Bearer '+jwtToken,'Content-Type':'application/json','X-API-KEY':API_KEY};}
+
+function toggleSidebar(){
+var layout=document.getElementById('dash-layout');
+layout.classList.toggle('collapsed');
+var isCollapsed=layout.classList.contains('collapsed');
+localStorage.setItem('sidebar_collapsed',isCollapsed?'1':'0');
+var navTexts=document.querySelectorAll('.nav-text');
+var navIcons=document.querySelectorAll('.nav-icon-only');
+navTexts.forEach(function(el){el.style.display=isCollapsed?'none':'';});
+navIcons.forEach(function(el){el.style.display=isCollapsed?'inline':'none';});
+}
+(function(){
+var saved=localStorage.getItem('sidebar_collapsed');
+if(saved==='1'){
+document.getElementById('dash-layout').classList.add('collapsed');
+document.querySelectorAll('.nav-text').forEach(function(el){el.style.display='none';});
+document.querySelectorAll('.nav-icon-only').forEach(function(el){el.style.display='inline';});
+}
+})();
+
+function showConfirm(message,title,icon,type){
+return new Promise(function(resolve){
+document.getElementById('confirm-title').textContent=title||'Confirmation';
+document.getElementById('confirm-message').textContent=message;
+var iconEl=document.getElementById('confirm-icon');
+iconEl.textContent=icon||'⚠';
+iconEl.className='confirm-icon '+(type||'info');
+var okBtn=document.getElementById('confirm-ok-btn');
+okBtn.className='btn '+(type==='danger'?'btn-danger':type==='success'?'btn-success':type==='warning'?'btn-warning':type==='info'?'btn-info':'btn-primary');
+okBtn.textContent=type==='danger'?'Confirmer':'OK';
+confirmCallback=resolve;
+document.getElementById('confirm-overlay').classList.add('open');
+});
+}
+function closeConfirm(result){
+document.getElementById('confirm-overlay').classList.remove('open');
+if(confirmCallback){var cb=confirmCallback;confirmCallback=null;cb(result);}
+}
+
+function showLoading(text,sub){
+document.getElementById('loading-text').textContent=text||'Chargement en cours…';
+document.getElementById('loading-sub').textContent=sub||'Veuillez patienter';
+document.getElementById('loading-overlay').classList.add('open');
+}
+function hideLoading(){document.getElementById('loading-overlay').classList.remove('open');}
+
+function showToast(m,t){var c=document.getElementById('toast-container');if(!c)return;var el=document.createElement('div');el.className='toast '+(t||'info');el.textContent=m;c.appendChild(el);setTimeout(function(){el.remove();},3800);}
+function parseJSONField(r){if(!r)return null;try{return typeof r==='string'?JSON.parse(r):r;}catch(e){return null;}}
+function fmtDate(iso){if(!iso)return '-';try{return new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'});}catch{return '-';}}
+function fmtDateRel(iso){if(!iso)return '-';try{var d=new Date(iso),diff=(new Date()-d)/1000;if(diff<60)return "à l'instant";if(diff<3600)return 'il y a '+Math.floor(diff/60)+' min';if(diff<86400)return 'il y a '+Math.floor(diff/3600)+' h';if(diff<604800)return 'il y a '+Math.floor(diff/86400)+' j';return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'});}catch{return '-';}}
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function getScoreMax(p){return (POSTES_CONFIG[p]||{max:10}).max;}
+function getSeuils(p){return POSTES_CONFIG[p]||{max:10,prioritaire:8,potentiel:6};}
+function getDecision(s,flags,p){var v=parseInt(s)||0;if(flags&&flags.length>0)return "Rejet : critère(s) éliminatoire(s)";var se=getSeuils(p);if(v>=se.prioritaire)return "Entretien prioritaire";if(v>=se.potentiel)return "Potentiel à évaluer";return "Rejet";}
+function getDisplayStatus(c){var st=c.statut;if(st==='retenu')return 'retenu';if(st==='entretien')return 'entretien';if(st==='rejete')return 'rejete';var f=c.flags_eliminatoires_parsed||[];if(f.length>0)return 'rejete';var v=parseInt(c.score)||0,se=getSeuils(c.poste);if(v>=se.prioritaire)return 'retenu';if(v>=se.potentiel)return 'entretien';return 'rejete';}
+function badgePill(s){var cls={en_attente:'badge-pending',retenu:'badge-retained',rejete:'badge-rejected',entretien:'badge-interview'};var lbl={en_attente:'En attente',retenu:'Retenu',rejete:'Rejeté',entretien:'Entretien'};return '<span class="badge '+(cls[s]||'badge-pending')+'">'+(lbl[s]||s)+'</span>';}
+function scoreBarHTML(score,max){var pct=Math.round(score/max*100);var cls=pct>=75?'hi':pct>=50?'mid':'lo';return '<div class="score-wrap"><div class="score-line"><span class="score-num">'+score+'<small>/'+max+'</small></span></div><div class="score-bar"><div class="score-bar-fill '+cls+'" style="width:'+pct+'%"></div></div></div>';}
+
+function renderDonut(d){
+var total=d.total||1;
+var segs=[{id:'arc-attente',val:d.en_attente},{id:'arc-retenu',val:d.retenu},{id:'arc-entretien',val:d.entretien},{id:'arc-rejete',val:d.rejete}];
+var cumul=0;
+for(var i=0;i<segs.length;i++){var s=segs[i],pct=(s.val/total)*100,el=document.getElementById(s.id);el.setAttribute('stroke-dasharray',pct+' '+(100-pct));el.setAttribute('stroke-dashoffset',String(-cumul));cumul+=pct;}
+var leg=[{c:'#d97706',l:'En attente',v:d.en_attente,k:'en_attente'},{c:'#16a34a',l:'Retenu',v:d.retenu,k:'retenu'},{c:'#2563eb',l:'Entretien',v:d.entretien,k:'entretien'},{c:'#dc2626',l:'Rejeté',v:d.rejete,k:'rejete'}];
+var h='';for(var j=0;j<leg.length;j++)h+='<span onclick="quickFilter(\''+leg[j].k+'\')"><span class="legend-dot" style="background:'+leg[j].c+'"></span>'+leg[j].l+' <span class="legend-val">'+leg[j].v+'</span></span>';
+document.getElementById('donut-legend').innerHTML=h;
+}
+
+function renderMotifs(c){var f=c.flags_eliminatoires_parsed||[],d=c.analyse_details_parsed||{},sb=c.score_breakdown_parsed||{},v=parseInt(c.score)||0,se=getSeuils(c.poste),max=se.max;
+var pf=d.points_forts||sb.points_forts||[],pv=d.points_vigilance||sb.points_vigilance||[],syn=d.synthese_recruteur||'';var html='';
+if(f.length>0){html+='<div class="alert-block elim"><strong>Critères éliminatoires non satisfaits</strong><ul>';for(var i=0;i<f.length;i++)html+='<li>'+escHtml(f[i])+'</li>';html+='</ul><div style="margin-top:.4rem">Score conservé : <b>'+v+'/'+max+'</b> - rejet automatique.</div></div>';}
+else if(syn){html+='<div class="alert-block info"><strong>Synthèse</strong>'+escHtml(syn)+'</div>';}
+if(pf.length){html+='<div class="alert-block fort"><strong>Points forts</strong><ul>';for(var j=0;j<pf.length;j++)html+='<li>'+escHtml(pf[j])+'</li>';html+='</ul></div>';}
+if(pv.length){html+='<div class="alert-block vigil"><strong>Points de vigilance</strong><ul>';for(var k=0;k<pv.length;k++)html+='<li>'+escHtml(pv[k])+'</li>';html+='</ul></div>';}
+if(!html)html='<div class="alert-block info">Analyse en cours ou non disponible.</div>';
+document.getElementById('motifs-content').innerHTML=html;}
+
+function renderAnalyseResume(c){var sb=c.score_breakdown_parsed||{},d=c.analyse_details_parsed||{};var sous=sb.sous_scores||d.sous_scores||{};var keys=Object.keys(sous);
+if(!keys.length){document.getElementById('analyse-content').innerHTML='<p style="color:var(--text-muted);font-style:italic">Aucun détail disponible.</p>';return;}
+var html='';for(var i=0;i<keys.length;i++){var k=keys[i];html+='<div class="sb-row"><span class="sb-label">'+escHtml(k.replace(/_/g,' '))+'</span><span class="sb-val">'+(parseInt(sous[k])||0)+'</span></div>';}
+var total=parseInt(c.score)||0,max=getScoreMax(c.poste);
+html+='<div class="sb-row total"><span class="sb-label">Score total</span><span class="sb-val">'+total+' / '+max+'</span></div>';
+if(sb.model_used)html+='<div class="model-tag">Modèle utilisé : '+escHtml(sb.model_used)+'</div>';
+document.getElementById('analyse-content').innerHTML=html;}
+
+function renderScoreBig(c){var total=parseInt(c.score)||0,max=getScoreMax(c.poste),pct=Math.round(total/max*100);var cls=pct>=75?'hi':pct>=50?'mid':'lo';var col=pct>=75?'var(--success)':pct>=50?'var(--warning)':'var(--danger)';var se=getSeuils(c.poste);
+document.getElementById('score-big').innerHTML='<div><div class="sb-num" style="color:'+col+'">'+total+'</div><div class="sb-max">/ '+max+'</div></div><div class="sb-meta"><div style="font-size:.78rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Score global</div><div class="sb-bar"><div class="sb-bar-fill '+cls+'" style="width:'+pct+'%"></div></div><div class="sb-labels"><span>Rejet &lt;'+se.potentiel+'</span><span>Potentiel '+se.potentiel+'</span><span>Prioritaire ≥'+se.prioritaire+'</span></div></div>';}
+
+async function fetchStats(){showLoading('Actualisation des statistiques…','Chargement des données');try{var res=await fetch(API+'/recruteur/stats',{headers:authH()});if(res.status===401){hideLoading();logout();return;}if(!res.ok){hideLoading();return;}var all=await fetch(API+'/recruteur/candidats',{headers:authH()});if(all.ok){var data=await all.json(),total=data.length,r=0,e=0,j=0,p=0;
+for(var i=0;i<data.length;i++){var s=getDisplayStatus(data[i]);if(s==='retenu')r++;else if(s==='entretien')e++;else if(s==='rejete')j++;else p++;}
+document.getElementById('s-total').textContent=total;document.getElementById('s-attente').textContent=p;document.getElementById('s-retenu').textContent=r;document.getElementById('s-rejete').textContent=j;document.getElementById('s-entretien').textContent=e;document.getElementById('donut-total').textContent=total;
+renderDonut({total:total,en_attente:p,retenu:r,entretien:e,rejete:j});renderChips({total:total,en_attente:p,retenu:r,entretien:e,rejete:j});
+var cb=document.getElementById('context-banner');if(p>0){cb.className='context-banner warn';cb.innerHTML='<span class="cb-text"><strong>'+p+' dossier(s)</strong> en attente d\'analyse - lancez une réanalyse si besoin.</span>';}else{cb.className='context-banner ok';cb.innerHTML='<span class="cb-text">Tout est à jour - <strong>'+total+' dossiers</strong> analysés.</span>';}}
+renderBarChart((await res.json()).by_poste||[]);}catch(e){console.error('fetchStats:',e);}finally{hideLoading();}}
+
+function renderChips(st){var c=[{k:'',l:'Tous',v:st.total},{k:'retenu',l:'Retenus',v:st.retenu},{k:'entretien',l:'Entretiens',v:st.entretien},{k:'en_attente',l:'En attente',v:st.en_attente},{k:'rejete',l:'Rejetés',v:st.rejete}];var cur=document.getElementById('f-statut').value;var h='';for(var i=0;i<c.length;i++)h+='<span class="chip'+(c[i].k===cur?' active':'')+'" onclick="quickFilter(\''+c[i].k+'\')">'+c[i].l+' <span class="chip-count">'+c[i].v+'</span></span>';document.getElementById('chips-bar').innerHTML=h;}
+function quickFilter(s){document.getElementById('f-statut').value=s;showSection('candidats',document.getElementById('nav-candidats'));applyFilters();}
+function renderBarChart(by){var el=document.getElementById('bar-chart');if(!by||!by.length){el.innerHTML='<div class="empty-state"><p>Aucune donnée</p></div>';return;}var max=1;for(var i=0;i<by.length;i++)if(by[i].n>max)max=by[i].n;var h='';for(var j=0;j<by.length;j++){var p=by[j],pct=Math.round(p.n/max*100);h+='<div class="bar-row"><div class="bar-label" title="'+escHtml(p.poste)+'">'+escHtml(shortPoste(p.poste))+'</div><div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div><div class="bar-val">'+p.n+'</div></div>';}el.innerHTML=h;}
+
+async function fetchPostesActifs(){try{var res=await fetch(API+'/postes',{headers:authH()});if(res.ok){var d=await res.json();postesActifs=d.postes_actifs||[];var sel=document.getElementById('reanalyze-poste-select');while(sel.options.length>1)sel.remove(1);for(var i=0;i<postesActifs.length;i++){var o=document.createElement('option');o.value=postesActifs[i];o.textContent=shortPoste(postesActifs[i]);sel.appendChild(o);}var it=document.getElementById('reanalyze-info-text');it.textContent=postesActifs.length===1?'1 poste actif : "'+shortPoste(postesActifs[0])+'"':(postesActifs.length>1?postesActifs.length+' postes actifs':'Aucun poste actif');}}catch(e){console.warn(e);}}
+
+async function fetchCandidats(){showLoading('Chargement des candidats…','Récupération des dossiers');try{var res=await fetch(API+'/recruteur/candidats',{headers:authH()});if(res.status===401){hideLoading();logout();return;}if(!res.ok){hideLoading();showToast('Erreur chargement','error');return;}allCandidats=await res.json();
+for(var i=0;i<allCandidats.length;i++){var c=allCandidats[i];
+if(c.score_breakdown&&!c.score_breakdown_parsed)c.score_breakdown_parsed=parseJSONField(c.score_breakdown);
+if(c.flags_eliminatoires&&!c.flags_eliminatoires_parsed)c.flags_eliminatoires_parsed=parseJSONField(c.flags_eliminatoires);
+if(c.analyse_details&&!c.analyse_details_parsed)c.analyse_details_parsed=parseJSONField(c.analyse_details);
+if(c.checklist&&!c.checklist_parsed)c.checklist_parsed=parseJSONField(c.checklist);
+if(c.attestation_filenames&&!c.attestation_filenames_parsed){try{c.attestation_filenames_parsed=JSON.parse(c.attestation_filenames);}catch(e){c.attestation_filenames_parsed=[];}}}
+populatePosteFilter(allCandidats);populateExportSelects(allCandidats);renderRecent(allCandidats);applyFilters();fetchStats();
+var mm=document.getElementById('sidebar-model');if(allCandidats.length){var mu=allCandidats[0].score_breakdown_parsed&&allCandidats[0].score_breakdown_parsed.model_used;mm.textContent=mu||'Modèle IA';}
+}catch(e){console.error(e);showToast('Erreur de connexion au serveur','error');document.getElementById('candidats-tbody').innerHTML='<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--danger)">Impossible de charger les données.</td></tr>';}finally{hideLoading();}}
+
+function populatePosteFilter(data){var sel=document.getElementById('f-poste'),ps=[];for(var i=0;i<data.length;i++)if(data[i].poste&&ps.indexOf(data[i].poste)===-1)ps.push(data[i].poste);ps.sort();while(sel.options.length>1)sel.remove(1);for(var j=0;j<ps.length;j++){var o=document.createElement('option');o.value=ps[j];o.textContent=shortPoste(ps[j]);sel.appendChild(o);}}
+function populateExportSelects(data){var ps=[];for(var i=0;i<data.length;i++)if(data[i].poste&&ps.indexOf(data[i].poste)===-1)ps.push(data[i].poste);ps.sort();['export-poste-select','dossier-poste-select'].forEach(function(id){var sel=document.getElementById(id);if(!sel)return;while(sel.options.length>1)sel.remove(1);ps.forEach(function(p){var o=document.createElement('option');o.value=p;o.textContent=shortPoste(p);sel.appendChild(o);});});}
+
+function applyFilters(){var q=document.getElementById('f-search').value.toLowerCase().trim(),p=document.getElementById('f-poste').value,st=document.getElementById('f-statut').value,ds=document.getElementById('f-date-start').value,de=document.getElementById('f-date-end').value,ms=parseInt(document.getElementById('f-min-score').value)||0;
+var result=[];for(var i=0;i<allCandidats.length;i++){var c=allCandidats[i];var hay=(c.nom+' '+c.prenom+' '+c.email+' '+c.numero_dossier+' '+c.poste).toLowerCase();
+if(q&&hay.indexOf(q)===-1)continue;if(p&&c.poste!==p)continue;if(st&&getDisplayStatus(c)!==st)continue;
+if(ds&&c.date_candidature&&c.date_candidature.split('T')[0]<ds)continue;if(de&&c.date_candidature&&c.date_candidature.split('T')[0]>de)continue;
+if(ms>0&&(parseInt(c.score)||0)<ms)continue;result.push(c);}
+filteredData=result.sort(function(a,b){return (parseInt(b.score)||0)-(parseInt(a.score)||0);});
+currentPage=1;renderTable();renderChipsFromFiltered(result);}
+function renderChipsFromFiltered(r){var st={total:r.length,en_attente:0,retenu:0,entretien:0,rejete:0};for(var i=0;i<r.length;i++){var s=getDisplayStatus(r[i]);if(st[s]!==undefined)st[s]++;}renderChips(st);}
+function applyFiltersDebounced(){clearTimeout(filterTimeout);filterTimeout=setTimeout(applyFilters,300);}
+
+function totalPages(){return Math.max(1,Math.ceil(filteredData.length/pageSize));}
+function changePageSize(v){pageSize=parseInt(v)||20;currentPage=1;renderTable();}
+function prevPage(){if(currentPage>1){currentPage--;renderTable();}}
+function nextPage(){if(currentPage<totalPages()){currentPage++;renderTable();}}
+
+function renderTable(){var tb=document.getElementById('candidats-tbody'),pg=document.getElementById('pagination-bar');
+if(!filteredData.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;padding:2.5rem;color:var(--text-muted)">Aucun candidat trouvé</td></tr>';pg.style.display='none';return;}
+var tp=totalPages();if(currentPage>tp)currentPage=tp;
+var start=(currentPage-1)*pageSize,slice=filteredData.slice(start,start+pageSize);
+var h='';for(var i=0;i<slice.length;i++){var c=slice[i];var max=getScoreMax(c.poste),sc=Math.max(0,Math.min(max,parseInt(c.score)||0));
+var st=getDisplayStatus(c),f=c.flags_eliminatoires_parsed||[],d=c.analyse_details_parsed||{};var syn=d.synthese_recruteur||'';
+var motif=f.length>0?'<span class="elim">'+escHtml(f[0]).slice(0,70)+'</span>':escHtml(syn).slice(0,90)+(syn.length>90?'…':'');
+var mrc=isMRC(c.poste)?'<span class="badge badge-mrc">MRC</span>':'';
+h+='<tr><td><div class="cand-name">'+escHtml(c.prenom)+' '+escHtml(c.nom)+'</div><div class="cand-email">'+escHtml(c.email)+'</div></td>'+
+'<td><div class="poste-cell">'+escHtml(shortPoste(c.poste))+' '+mrc+'</div><div class="poste-full">'+escHtml(c.poste)+'</div></td>'+
+'<td style="font-size:.78rem;color:var(--text-muted)">'+fmtDateRel(c.date_candidature)+'</td>'+
+'<td>'+badgePill(st)+'</td>'+
+'<td>'+scoreBarHTML(sc,max)+'<div style="font-size:.7rem;color:var(--text-secondary);margin-top:.25rem">'+getDecision(c.score,f,c.poste)+'</div></td>'+
+'<td class="synth-cell">'+motif+'</td>'+
+'<td class="td-actions"><button class="btn btn-primary btn-sm" onclick="openModal(\''+c.id+'\')">Dossier</button>'+
+'<button class="btn btn-info btn-sm" onclick="quickEmail(\''+c.id+'\')">Email</button>'+
+'<button class="btn btn-outline btn-sm" onclick="confirmQuickReanalyze(\''+c.id+'\')">Réanalyser</button></td></tr>';}
+tb.innerHTML=h;
+pg.style.display='flex';
+document.getElementById('page-info').textContent='Affichage '+(start+1)+'-'+Math.min(start+pageSize,filteredData.length)+' sur '+filteredData.length+' candidats';
+document.getElementById('page-current').textContent='Page '+currentPage+' / '+tp;
+document.getElementById('btn-prev').disabled=currentPage<=1;
+document.getElementById('btn-next').disabled=currentPage>=tp;}
+
+function renderRecent(data){var c=document.getElementById('recent-table');var sl=data.slice(0).sort(function(a,b){return (b.date_candidature||'').localeCompare(a.date_candidature||'');}).slice(0,6);
+if(!sl.length){c.innerHTML='<div class="empty-state"><p>Aucune candidature.</p></div>';return;}
+var h='<div class="table-wrap"><table><thead><tr><th>Candidat</th><th>Poste</th><th>Date</th><th>Statut</th><th>Score</th><th></th></tr></thead><tbody>';for(var i=0;i<sl.length;i++){var x=sl[i],max=getScoreMax(x.poste),sc=Math.max(0,Math.min(max,parseInt(x.score)||0));
+h+='<tr style="cursor:pointer" onclick="openModal(\''+x.id+'\')"><td><div class="cand-name">'+escHtml(x.prenom)+' '+escHtml(x.nom)+'</div><div class="cand-email">'+escHtml(x.email)+'</div></td>'+
+'<td class="poste-cell">'+escHtml(shortPoste(x.poste))+'</td><td style="font-size:.78rem;color:var(--text-muted)">'+fmtDateRel(x.date_candidature)+'</td>'+
+'<td>'+badgePill(getDisplayStatus(x))+'</td><td>'+scoreBarHTML(sc,max)+'</td>'+
+'<td onclick="event.stopPropagation()"><button class="btn btn-primary btn-sm" onclick="event.stopPropagation();openModal(\''+x.id+'\')">Voir</button></td></tr>';}
+h+='</tbody></table></div>';c.innerHTML=h;}
+
+function refreshAll(){fetchStats();fetchCandidats();checkReanalyzeStatus();}
+function closeModal(){document.getElementById('modal-candidat').classList.remove('open');currentC=null;}
+function showSection(name,el){document.getElementById('section-overview').style.display=name==='overview'?'block':'none';document.getElementById('section-candidats').style.display=name==='candidats'?'block':'none';document.getElementById('section-postes').style.display=name==='postes'?'block':'none';var links=document.querySelectorAll('.sidebar nav a');for(var i=0;i<links.length;i++)links[i].classList.remove('active');if(el)el.classList.add('active');if(name==='candidats')applyFilters();if(name==='postes')fetchAdminPostes();}
+
+function openModal(id){var c=null;for(var i=0;i<allCandidats.length;i++)if(allCandidats[i].id===id){c=allCandidats[i];break;}if(!c){showToast('Actualisez la liste','error');return;}
+currentC=c;var st=getDisplayStatus(c),f=c.flags_eliminatoires_parsed||[],d=c.analyse_details_parsed||{};
+document.getElementById('modal-title').textContent=c.prenom+' '+c.nom;
+document.getElementById('modal-infos').innerHTML=[['Email',escHtml(c.email)],['Téléphone',escHtml(c.telephone||'-')],['Poste visé','<strong style="color:var(--primary)">'+escHtml(shortPoste(c.poste))+'</strong>'],['N° Dossier',escHtml(c.numero_dossier||'-')],['Candidature',fmtDate(c.date_candidature)],['Statut',badgePill(st)]].map(function(x){return '<div class="info-item"><div class="lbl">'+x[0]+'</div><div class="val">'+x[1]+'</div></div>';}).join('');
+var files=[];if(c.cv_filename)files.push('<button class="fichier-btn" onclick="downloadFile(\''+c.cv_filename+'\')">CV</button>');else files.push('<span class="fichier-btn" style="opacity:.5">CV manquant</span>');
+if(c.lettre_filename)files.push('<button class="fichier-btn" onclick="downloadFile(\''+c.lettre_filename+'\')">Lettre</button>');
+(c.attestation_filenames_parsed||[]).forEach(function(a){files.push('<button class="fichier-btn" onclick="downloadFile(\''+a+'\')">Certificat</button>');});
+document.getElementById('modal-fichiers').innerHTML=files.join('');
+document.getElementById('modal-decision-text').textContent=getDecision(c.score,f,c.poste);
+document.getElementById('modal-decision-motif').textContent=f.length>0?f.length+' critère(s) éliminatoire(s) non satisfait(s) - rejet automatique.':(d.synthese_recruteur||'Décision basée sur le score global.');
+document.getElementById('decision-hero').className='decision-hero '+(st==='retenu'?'green':st==='entretien'?'amber':st==='rejete'?'red':'');
+renderScoreBig(c);renderAnalyseResume(c);renderMotifs(c);document.getElementById('modal-note').value=c.note||'';
+document.getElementById('modal-candidat').classList.add('open');}
+
+async function confirmUpdateStatut(statut){
+if(!currentC){showToast('Aucun candidat','error');return;}
+var note=document.getElementById('modal-note').value;
+var labels={retenu:'Retenir ce candidat',entretien:'Convoquer en entretien',rejete:'Rejeter ce candidat'};
+var msgs={retenu:'Confirmer la mise en statut "Retenu" pour '+currentC.prenom+' '+currentC.nom+' ?',entretien:'Confirmer la convocation en entretien pour '+currentC.prenom+' '+currentC.nom+' ?',rejete:'Confirmer le rejet de '+currentC.prenom+' '+currentC.nom+' ?'};
+var ok=await showConfirm(msgs[statut]||'Confirmer cette action ?',labels[statut]||'Confirmation','ℹ','info');
+if(!ok)return;
+if(statut==='rejete'&&!note)note='Rejeté manuellement par le recruteur';
+try{var res=await fetch(API+'/recruteur/candidats/'+currentC.id+'/statut',{method:'PUT',headers:authH(),body:JSON.stringify({statut:statut,note:note})});
+if(res.ok){var idx=-1;for(var i=0;i<allCandidats.length;i++)if(allCandidats[i].id===currentC.id)idx=i;if(idx!==-1){allCandidats[idx].statut=statut;allCandidats[idx].note=note;}
+showToast('Statut mis à jour : '+statut,'success');closeModal();fetchCandidats();fetchStats();}
+else{var d=await res.json().catch(function(){return{};});showToast(d.error||'Erreur','error');}}catch(e){showToast('Erreur connexion','error');}}
+
+async function confirmReanalyzeOne(){
+if(!currentC)return;
+var ok=await showConfirm("Relancer l'analyse de cette candidature ?",'Confirmation de réanalyse','⟳','info');
+if(!ok)return;
+try{var res=await fetch(API+'/recruteur/reanalyze-one/'+currentC.id,{method:'POST',headers:authH()});if(res.ok){showToast('Analyse relancée','success');var t=setInterval(async function(){var rr=await fetch(API+'/recruteur/candidats/'+currentC.id,{headers:authH()});var cd=await rr.json();
+if(cd.analyse_status==='completed'){clearInterval(t);var idx=-1;for(var i=0;i<allCandidats.length;i++)if(allCandidats[i].id===currentC.id)idx=i;if(idx!==-1){allCandidats[idx]=cd;allCandidats[idx].score_breakdown_parsed=parseJSONField(cd.score_breakdown);allCandidats[idx].flags_eliminatoires_parsed=parseJSONField(cd.flags_eliminatoires);allCandidats[idx].analyse_details_parsed=parseJSONField(cd.analyse_details);openModal(cd.token);}fetchCandidats();showToast('Analyse terminée','success');}},4000);setTimeout(function(){clearInterval(t);},120000);}
+else{var data=await res.json().catch(function(){return{};});showToast(data.error||'Erreur','error');}}catch(e){showToast('Erreur: '+e.message,'error');}}
+
+async function confirmQuickReanalyze(id){
+var c=null;for(var i=0;i<allCandidats.length;i++)if(allCandidats[i].id===id){c=allCandidats[i];break;}if(!c)return;
+var ok=await showConfirm("Relancer l'analyse de "+c.prenom+' '+c.nom+' ?','Confirmation de réanalyse','⟳','info');
+if(!ok)return;
+try{var res=await fetch(API+'/recruteur/reanalyze-one/'+id,{method:'POST',headers:authH()});if(res.ok){showToast('Analyse relancée','success');var t=setInterval(async function(){var rr=await fetch(API+'/recruteur/candidats/'+id,{headers:authH()});var cd=await rr.json();if(cd.analyse_status==='completed'||cd.analyse_status==='error'){clearInterval(t);fetchCandidats();showToast('Analyse terminée','success');}},4000);setTimeout(function(){clearInterval(t);},120000);}
+else{var data=await res.json().catch(function(){return{};});showToast(data.error||'Erreur','error');}}catch(e){showToast('Erreur: '+e.message,'error');}}
+
+async function confirmManualReanalyze(){
+var p=document.getElementById('reanalyze-poste-select').value;
+var msg=p?'Réanalyser tous les candidats du poste "'+shortPoste(p)+'" ?':'Réanalyser tous les candidats des postes actifs ? Cette opération peut prendre du temps.';
+var ok=await showConfirm(msg,'Confirmation de réanalyse globale','⟳','warning');
+if(!ok)return;
+var url=p?API+'/recruteur/reanalyze-poste/'+encodeURIComponent(p):API+'/recruteur/reanalyze-all';showToast('Lancement de la réanalyse…','info');
+fetch(url,{method:'POST',headers:authH()}).then(function(r){return r.json();}).then(function(d){if(d.reanalyzed_count!==undefined&&d.reanalyzed_count>0){showToast('Réanalyse lancée : '+d.reanalyzed_count+' candidats','success');startReanalyzePolling();}else if(d.message&&d.message.indexOf('Aucun')!==-1)showToast(d.message,'info');else showToast(d.message||'Erreur lors de la réanalyse','warning');fetchCandidats();fetchStats();}).catch(function(e){showToast('Erreur: '+e.message,'error');});}
+
+async function confirmDownloadZip(){
+var ok=await showConfirm('Télécharger les dossiers candidats en ZIP ?','Téléchargement ZIP','📦','info');
+if(!ok)return;
+await downloadAllDossiers();
+}
+
+async function confirmExport(format){
+var labels={excel:'Excel',csv:'CSV',pdf:'PDF',word:'Word'};
+var ok=await showConfirm('Générer le rapport au format '+labels[format]+' ?','Export de rapport','📊','info');
+if(!ok)return;
+await exportReport(format);
+}
+
+async function downloadFile(fn){if(!fn)return;try{showToast('Chargement du fichier…','info');var res=await fetch(API+'/recruteur/uploads/'+encodeURIComponent(fn),{headers:{'Authorization':'Bearer '+jwtToken,'X-API-KEY':API_KEY}});if(!res.ok)throw new Error(res.status);var blob=await res.blob();var url=URL.createObjectURL(blob);window.open(url,'_blank');setTimeout(function(){URL.revokeObjectURL(url);},60000);}catch(e){showToast('Fichier indisponible','error');}}
+
+function getExportParams(){var p=new URLSearchParams();var v=document.getElementById('export-poste-select').value;if(v)p.append('poste',v);var s=document.getElementById('export-statut-select').value;if(s)p.append('statut',s);var ds=document.getElementById('export-date-start').value;if(ds)p.append('date_start',ds);var de=document.getElementById('export-date-end').value;if(de)p.append('date_end',de);var ms=document.getElementById('export-min-score').value;if(ms)p.append('min_score',ms);return p;}
+async function exportReport(format){try{var url=API+'/recruteur/export/'+format+'?'+getExportParams().toString();showLoading('Génération du rapport '+format.toUpperCase()+'…','Préparation du fichier');var r=await fetch(url,{headers:authH()});if(!r.ok){hideLoading();var e=await r.json().catch(function(){return{};});throw new Error(e.error||'Erreur');}var blob=await r.blob();var u=URL.createObjectURL(blob);var a=document.createElement('a');a.href=u;var ext={excel:'xlsx',csv:'csv',pdf:'pdf',word:'docx'};a.download='rapport_'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,-5)+'.'+(ext[format]||'xlsx');document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);document.body.removeChild(a);},100);hideLoading();showToast('Rapport téléchargé','success');}catch(error){hideLoading();showToast('Erreur: '+error.message,'error');}}
+
+async function downloadAllDossiers(){
+    try{
+        var p=new URLSearchParams();
+        var v=document.getElementById('dossier-poste-select').value;
+        if(v) p.append('poste',v);
+        var ds=document.getElementById('dossier-date-start').value;
+        if(ds) p.append('date_start',ds);
+        var de=document.getElementById('dossier-date-end').value;
+        if(de) p.append('date_end',de);
+
+        showLoading('Démarrage de la génération ZIP…','Téléchargement des fichiers');
+        var sr=await fetch(API+'/recruteur/dossiers/zip/start?'+p.toString(),{headers:authH()});
+        if(!sr.ok){
+            hideLoading();
+            var errData=await sr.json().catch(function(){return{};});
+            throw new Error(errData.error||'Erreur lors du démarrage');
+        }
+        var sd=await sr.json();
+        zipJobId=sd.job_id;
+        var fp=document.getElementById('floating-progress');
+        fp.classList.add('active');
+        fp.classList.remove('completed');
+
+        var zipStartTime = Date.now();
+        var attempts = 0;
+        var maxAttempts = 150; // 5 minutes max (150 * 2s)
+
+        if(zipPollingInterval) clearInterval(zipPollingInterval);
+        zipPollingInterval=setInterval(async function(){
+            attempts++;
+            
+            // ✅ Garde-fou anti-boucle infinie
+            if (attempts > maxAttempts) {
+                clearInterval(zipPollingInterval);
+                fp.classList.remove('active');
+                hideLoading();
+                showToast('Génération trop longue, relancez le téléchargement', 'error');
+                return;
+            }
+
+            try{
+                var st=await fetch(API+'/recruteur/dossiers/zip/status/'+zipJobId,{headers:authH()});
+                if(!st.ok){
+                    clearInterval(zipPollingInterval);
+                    fp.classList.remove('active');
+                    hideLoading();
+                    return;
+                }
+                var d=await st.json();
+                var tot=d.total||0, pr=d.progress||0;
+                var pct=tot?Math.round(pr/tot*100):0;
+
+                document.getElementById('floating-progress-bar').style.width=pct+'%';
+                document.getElementById('floating-progress-title').textContent='Génération du ZIP…';
+                document.getElementById('floating-progress-count').textContent=pr+'/'+tot+' ('+pct+'%)';
+                document.getElementById('floating-progress-detail').textContent='Téléchargement des fichiers…';
+
+                // ✅ CORRECTION CRITIQUE : vérifier status === 'done' (et non progress === total)
+                if(d.status==='done'){
+                    clearInterval(zipPollingInterval);
+                    fp.classList.add('completed');
+                    document.getElementById('floating-progress-title').textContent='ZIP prêt !';
+                    document.getElementById('floating-progress-detail').textContent='Téléchargement automatique en cours…';
+
+                    // ✅ CORRECTION CRITIQUE : passer le JWT en query string (?token=...)
+                    // car window.location.href ne peut pas envoyer de header Authorization
+                    setTimeout(function(){
+                        var downloadUrl = API+'/recruteur/dossiers/zip/download/'+zipJobId+'?token='+encodeURIComponent(jwtToken);
+                        window.location.href = downloadUrl;
+                        showToast('Téléchargement ZIP lancé','success');
+                        setTimeout(function(){
+                            fp.classList.remove('active');
+                            hideLoading();
+                        },3000);
+                    },800);
+                }
+                else if(d.status==='error'){
+                    clearInterval(zipPollingInterval);
+                    fp.classList.remove('active');
+                    hideLoading();
+                    showToast('Erreur ZIP: '+(d.error||'Inconnue'),'error');
+                }
+            }catch(e){
+                console.error('Polling ZIP error:',e);
+            }
+        }, 2000); // ✅ 2 secondes (pas 0.5s)
+    }catch(error){
+        hideLoading();
+        showToast('Erreur: '+error.message,'error');
+    }
+}
+
+function startReanalyzePolling(){if(reanalyzePollingInterval)clearInterval(reanalyzePollingInterval);checkReanalyzeStatus();reanalyzePollingInterval=setInterval(checkReanalyzeStatus,3000);setTimeout(function(){if(reanalyzePollingInterval){clearInterval(reanalyzePollingInterval);reanalyzePollingInterval=null;}},300000);}
+async function checkReanalyzeStatus(){try{var r=await fetch(API+'/recruteur/reanalyze-status',{headers:authH()});if(!r.ok)return;var d=await r.json();updateProgressWidget(d.processed||0,d.total||0,d.in_progress);var el=document.getElementById('reanalyze-status');
+if(d.in_progress&&d.total>0){el.style.display='inline-flex';el.textContent=d.processed+'/'+d.total;}else if(d.total>0){el.style.display='inline-flex';el.textContent='À jour';setTimeout(function(){el.style.display='none';},5000);}else el.style.display='none';
+if(!d.in_progress&&d.total>0&&d.processed>=d.total){if(reanalyzePollingInterval){clearInterval(reanalyzePollingInterval);reanalyzePollingInterval=null;}showToast('Réanalyse terminée','success');fetchCandidats();fetchStats();}}catch(error){}}
+function updateProgressWidget(pr,tot,inprog){var w=document.getElementById('floating-progress');if(!w)return;if(tot>0&&pr<tot){w.classList.add('active');w.classList.remove('completed');var pct=Math.round(pr/tot*100);document.getElementById('floating-progress-bar').style.width=pct+'%';document.getElementById('floating-progress-title').textContent='Réanalyse en cours…';document.getElementById('floating-progress-count').textContent=pr+'/'+tot+' ('+pct+'%)';document.getElementById('floating-progress-detail').textContent='Traitement des dossiers…';}
+else if(tot>0&&pr>=tot){w.classList.add('completed');document.getElementById('floating-progress-title').textContent='Réanalyse terminée';document.getElementById('floating-progress-count').textContent=pr+'/'+tot;document.getElementById('floating-progress-detail').textContent='Tous les dossiers sont à jour.';setTimeout(function(){w.classList.remove('active');},6000);}else w.classList.remove('active');}
+
+function openEmailModal(){if(!currentC){showToast('Aucun candidat','error');return;}buildEmail();document.getElementById('modal-email').classList.add('open');}
+function quickEmail(id){var c=null;for(var i=0;i<allCandidats.length;i++)if(allCandidats[i].id===id){c=allCandidats[i];break;}if(!c)return;currentC=c;buildEmail();document.getElementById('modal-email').classList.add('open');}
+function buildEmail(){if(!currentC)return;var t=document.getElementById('email-type').value,n=currentC.prenom+' '+currentC.nom,p=currentC.poste;document.getElementById('ep-to').textContent=n+' <'+currentC.email+'>';document.getElementById('ep-subject').value=emailSubject(t,p);document.getElementById('ep-body').value=emailBody(t,n,p);}
+function emailSubject(t,poste){var m={prioritaire:'Entretien prioritaire - '+poste,vivier:'Vivier de réserve - '+poste,refus:'Réponse à votre candidature - '+poste};return m[t]||'Réponse - '+poste;}
+function emailBody(t,n,poste){var s='\n\nCordialement,\nL\'équipe Ressources Humaines\nRecrutBank';
+if(t==='prioritaire')return'Madame, Monsieur '+n+',\n\nFélicitations. Votre candidature pour le poste de '+poste+' a été retenue en priorité.\nVotre profil correspond aux exigences du poste selon notre analyse.\nNous vous contacterons rapidement pour convenir d\'un entretien.'+s;
+if(t==='vivier')return'Madame, Monsieur '+n+',\n\nVotre candidature pour le poste de '+poste+' a retenu notre attention.\nVotre profil présente des atouts intéressants. Nous prendrons contact avec vous prochainement.'+s;
+return'Madame, Monsieur '+n+',\n\nNous vous remercions pour votre candidature au poste de '+poste+'.\nAprès examen, votre dossier n\'a pas été retenu pour cette sélection.\nNous vous encourageons à postuler à de futures opportunités.'+s;}
+function copyEmail(){var to=currentC?currentC.email:'',sub=document.getElementById('ep-subject').value,b=document.getElementById('ep-body').value;navigator.clipboard.writeText('À: '+to+'\nObjet: '+sub+'\n\n'+b).then(function(){showToast('Email copié','success');}).catch(function(){showToast('Sélectionnez le texte et Ctrl+C','info');});}
+function openMailClient(){if(!currentC)return;window.open('mailto:'+encodeURIComponent(currentC.email)+'?subject='+encodeURIComponent(document.getElementById('ep-subject').value)+'&body='+encodeURIComponent(document.getElementById('ep-body').value));}
+
+async function fetchAdminPostes() {
+const tbody = document.getElementById('postes-tbody');
+tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:2rem;">Chargement...</td></tr>';
+try {
+const res = await fetch(API + '/admin/postes', { headers: authH() });
+if (!res.ok) throw new Error('Erreur');
+allPostesConfig = await res.json();
+renderPostesTable();
+} catch (e) {
+tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--danger)">Erreur de chargement</td></tr>';
+}
+}
+
+function renderPostesTable() {
+const tbody = document.getElementById('postes-tbody');
+if (!allPostesConfig.length) {
+tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:2rem;">Aucun poste configuré</td></tr>';
+return;
+}
+let html = '';
+allPostesConfig.forEach(p => {
+const seuils = p.seuils || {prioritaire: 11, potentiel: 7};
+const statusBadge = p.is_actif 
+? '<span class="badge badge-retained">Ouvert</span>' 
+: '<span class="badge badge-rejected">Clôturé</span>';
+html += `<tr>
+<td><strong>${escHtml(p.poste)}</strong><br><small style="color:var(--text-muted)">${escHtml(p.description || '')}</small></td>
+<td>${statusBadge}</td>
+<td style="text-align:center;font-weight:700">${p.score_max_total || 14}</td>
+<td style="text-align:center;font-size:.8rem">≥${seuils.prioritaire} / ≥${seuils.potentiel}</td>
+<td class="td-actions">
+<button class="btn-text modifier" onclick="confirmEditPoste('${escHtml(p.poste).replace(/'/g, "\\'")}')">Modifier</button>
+<button class="btn-text supprimer" onclick="confirmDeletePoste('${escHtml(p.poste).replace(/'/g, "\\'")}')">Supprimer</button>
+</td>
+</tr>`;
+});
+tbody.innerHTML = html;
+}
+
+async function confirmEditPoste(posteName) {
+const ok = await showConfirm('Voulez-vous modifier la configuration du poste "' + posteName + '" ?', 'Confirmation de modification', '✏️', 'info');
+if (!ok) return;
+const poste = allPostesConfig.find(p => p.poste === posteName);
+if (poste) openPosteModal(poste);
+}
+
+async function confirmDeletePoste(posteName) {
+const ok = await showConfirm('Êtes-vous sûr de vouloir supprimer le poste "' + posteName + '" ?\n\n⚠️ Cette action est irréversible.\nSi des candidatures existent pour ce poste, la suppression sera refusée.', 'Confirmation de suppression', '🗑️', 'danger');
+if (!ok) return;
+showLoading('Suppression...', '');
+try {
+const res = await fetch(API + '/admin/postes/' + encodeURIComponent(posteName), { method: 'DELETE', headers: authH() });
+if (res.ok) {
+showToast('Poste supprimé avec succès', 'success');
+delete POSTES_CONFIG[posteName];
+fetchAdminPostes();
+} else {
+const err = await res.json();
+showToast(err.error || 'Erreur lors de la suppression', 'error');
+}
+} catch (e) { showToast('Erreur de connexion', 'error'); }
+finally { hideLoading(); }
+}
+
+function updateToggleLabel() {
+const isChecked = document.getElementById('poste-is-actif').checked;
+const label = document.getElementById('toggle-label-text');
+if (isChecked) { label.textContent = 'Ouvert au recrutement'; label.className = 'toggle-label open'; }
+else { label.textContent = 'Clôturé (ne reçoit plus de candidatures)'; label.className = 'toggle-label closed'; }
+}
+
+function ajouterCritere(listeId, valeur = '') {
+const liste = document.getElementById(listeId);
+const item = document.createElement('div');
+item.className = 'critere-item';
+item.innerHTML = `<input type="text" placeholder="Tapez votre critère ici..." value="${escHtml(valeur)}"><button class="remove-critere" onclick="this.parentElement.remove()" title="Supprimer">✕</button>`;
+liste.appendChild(item);
+item.querySelector('input').focus();
+}
+
+function ajouterScore(nom = '', valeur = 1) {
+const liste = document.getElementById('liste-scores-max');
+const item = document.createElement('div');
+item.className = 'critere-item';
+item.innerHTML = `<input type="text" placeholder="Nom du critère (ex: expérience)" value="${escHtml(nom)}" style="flex:2"><input type="number" placeholder="Score max" value="${valeur}" min="0" max="100" onchange="calculerTotalScores()"><button class="remove-critere" onclick="this.parentElement.remove();calculerTotalScores()" title="Supprimer">✕</button>`;
+liste.appendChild(item);
+if (!nom) item.querySelector('input').focus();
+calculerTotalScores();
+}
+
+function calculerTotalScores() {
+const items = document.querySelectorAll('#liste-scores-max .critere-item');
+let total = 0;
+items.forEach(item => { total += parseInt(item.querySelector('input[type="number"]').value) || 0; });
+document.getElementById('total-scores').textContent = total;
+const maxTotal = parseInt(document.getElementById('poste-score-max').value) || 14;
+document.getElementById('total-max').textContent = maxTotal;
+const totalEl = document.getElementById('total-scores').parentElement;
+if (total === maxTotal) { totalEl.style.background = 'var(--success-light)'; totalEl.style.color = 'var(--success)'; }
+else if (total > maxTotal) { totalEl.style.background = 'var(--danger-light)'; totalEl.style.color = 'var(--danger)'; }
+else { totalEl.style.background = 'var(--primary-light)'; totalEl.style.color = 'var(--primary)'; }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+const scoreMaxInput = document.getElementById('poste-score-max');
+if (scoreMaxInput) scoreMaxInput.addEventListener('input', calculerTotalScores);
+});
+
+function openPosteModal(posteData = null) {
+posteEnEdition = posteData;
+document.getElementById('modal-poste-title').textContent = posteData ? '✏️ Modifier le poste' : '➕ Ajouter un nouveau poste';
+document.getElementById('poste-nom').value = posteData ? posteData.poste : '';
+document.getElementById('poste-desc').value = posteData ? (posteData.description || '') : '';
+document.getElementById('poste-is-actif').checked = posteData ? posteData.is_actif : true;
+document.getElementById('poste-score-max').value = posteData ? (posteData.score_max_total || 14) : 14;
+updateToggleLabel();
+const seuils = posteData ? (posteData.seuils || {}) : {};
+document.getElementById('seuil-prioritaire').value = seuils.prioritaire !== undefined ? seuils.prioritaire : 11;
+document.getElementById('seuil-potentiel').value = seuils.potentiel !== undefined ? seuils.potentiel : 7;
+document.getElementById('liste-eliminatoire').innerHTML = '';
+document.getElementById('liste-a-verifier').innerHTML = '';
+document.getElementById('liste-signaux-forts').innerHTML = '';
+document.getElementById('liste-points-attention').innerHTML = '';
+document.getElementById('liste-scores-max').innerHTML = '';
+if (posteData) {
+(posteData.eliminatoire || []).forEach(c => ajouterCritere('liste-eliminatoire', c));
+(posteData.a_verifier || []).forEach(c => ajouterCritere('liste-a-verifier', c));
+(posteData.signaux_forts || []).forEach(c => ajouterCritere('liste-signaux-forts', c));
+(posteData.points_attention || []).forEach(c => ajouterCritere('liste-points-attention', c));
+const scoresMax = posteData.scores_max || {};
+Object.keys(scoresMax).forEach(key => { ajouterScore(key, scoresMax[key]); });
+}
+calculerTotalScores();
+document.getElementById('modal-poste').classList.add('open');
+}
+
+function closePosteModal() { document.getElementById('modal-poste').classList.remove('open'); posteEnEdition = null; }
+
+async function confirmSavePoste() {
+const nom = document.getElementById('poste-nom').value.trim();
+if (!nom) { showToast('Le nom du poste est obligatoire', 'error'); return; }
+const totalScores = parseInt(document.getElementById('total-scores').textContent) || 0;
+const maxTotal = parseInt(document.getElementById('poste-score-max').value) || 14;
+const isEdit = !!posteEnEdition;
+const actionText = isEdit ? 'modifier' : 'créer';
+const warningText = totalScores !== maxTotal ? `\n\n⚠️ Attention : la somme des critères de notation (${totalScores}) ne correspond pas au score maximum (${maxTotal}).` : '';
+const ok = await showConfirm(`Confirmer la ${actionText} du poste "${nom}" ?${warningText}`, 'Confirmation de sauvegarde', '💾', 'warning');
+if (!ok) return;
+const payload = {
+poste: nom, description: document.getElementById('poste-desc').value.trim(),
+is_actif: document.getElementById('poste-is-actif').checked, score_max_total: maxTotal,
+seuils: { prioritaire: parseInt(document.getElementById('seuil-prioritaire').value) || 11, potentiel: parseInt(document.getElementById('seuil-potentiel').value) || 7 },
+scores_max: getScoresMax(), eliminatoire: getCriteres('liste-eliminatoire'),
+a_verifier: getCriteres('liste-a-verifier'), signaux_forts: getCriteres('liste-signaux-forts'),
+points_attention: getCriteres('liste-points-attention')
+};
+showLoading('Sauvegarde en cours...', 'Mise à jour de la configuration');
+try {
+const res = await fetch(API + '/admin/postes', { method: 'POST', headers: authH(), body: JSON.stringify(payload) });
+if (res.ok) {
+showToast('✅ Poste sauvegardé avec succès !', 'success');
+closePosteModal(); fetchAdminPostes();
+POSTES_CONFIG[nom] = { max: payload.score_max_total, prioritaire: payload.seuils.prioritaire, potentiel: payload.seuils.potentiel };
+} else { const err = await res.json(); showToast(err.error || 'Erreur lors de la sauvegarde', 'error'); }
+} catch (e) { showToast('Erreur de connexion', 'error'); }
+finally { hideLoading(); }
+}
+
+function getCriteres(listeId) {
+const items = document.querySelectorAll('#' + listeId + ' .critere-item');
+const result = [];
+items.forEach(item => { const val = item.querySelector('input[type="text"]').value.trim(); if (val) result.push(val); });
+return result;
+}
+
+function getScoresMax() {
+const items = document.querySelectorAll('#liste-scores-max .critere-item');
+const result = {};
+items.forEach(item => { const inputs = item.querySelectorAll('input'); const nom = inputs[0].value.trim(); const val = parseInt(inputs[1].value) || 0; if (nom) result[nom] = val; });
+return result;
+}
+
+async function init(){await fetchPostesActifs();fetchStats();fetchCandidats();setInterval(function(){if(document.getElementById('floating-progress').classList.contains('active'))checkReanalyzeStatus();},10000);}
+init();
+</script>
+</body>
+</html>
