@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify, send_file, redirect, make_response
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
-import os, hashlib, datetime, uuid, json, re, threading, io, csv, unicodedata, zipfile, time, gc, random, tempfile, mimetypes
+import os, hashlib, datetime, uuid, json, re, threading, io, csv, unicodedata, zipfile, time, gc, random, tempfile, mimetypes, traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from werkzeug.utils import secure_filename
 from supabase import create_client, Client
@@ -138,17 +138,15 @@ IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
-    
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
             resp = client.models.generate_content(model="gemini-3.5-flash", contents="Test")
             if resp and resp.text:
                 ACTIVE_MODELS.append({"client": client, "model": "gemini-3.5-flash", "name": "Gemini 3.5 Flash", "provider": "Google", "base_url": "google", "priority": 1, "supports_reasoning": False, "is_gemini": True})
-                logger.info(f"✅ Gemini 3.5 Flash initialise avec succes")
+                logger.info("✅ Gemini 3.5 Flash initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ Gemini indisponible: {e}")
-
     if OPENROUTER_API_KEY:
         for model_config in OPENROUTER_MODELS:
             try:
@@ -165,17 +163,15 @@ def initialize_ia_clients():
                     logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
-
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com", timeout=30)
             test_response = client.chat.completions.create(model=DEEPSEEK_MODEL, messages=[{"role": "user", "content": "Test"}], max_tokens=5, temperature=0)
             if test_response and test_response.choices:
                 ACTIVE_MODELS.append({"client": client, "model": DEEPSEEK_MODEL, "name": "DeepSeek", "provider": "DeepSeek", "base_url": "https://api.deepseek.com", "priority": 99, "supports_reasoning": False, "is_gemini": False})
-                logger.info(f"✅ DeepSeek initialise avec succes")
+                logger.info("✅ DeepSeek initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
-
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
@@ -220,8 +216,6 @@ DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
 
-# ✅ SUPPRIMÉ : _ZIP_JOBS, _ZIP_JOBS_LOCK, _ZIP_JOBS_MAX_AGE_SECONDS, _ZIP_MAX_WORKERS
-
 app = Flask(__name__)
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com", "https://backend1-1-lwnw.onrender.com",
@@ -251,16 +245,14 @@ def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
         'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v14.5-cdotchad-api',
-        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'version': 'v14.5-cdotchad-api'}
+        'version': 'v14.6-zip-robust',
+        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_debug_route': True, 'version': 'v14.6-zip-robust'}
     }), 200
 
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
-# ✅ CORRECTION : JWT_TOKEN_LOCATION doit etre configure AVANT JWTManager(app),
-# sinon flask-jwt-extended ne lit que les headers et le download ZIP via
-# window.location.href (?token=...) echoue systematiquement en 401 -> telechargement impossible.
-app.config['JWT_TOKEN_LOCATION'] = ['headers', 'query_string']  # ✅ autorise ?token=... pour les downloads navigateur
+# JWT_TOKEN_LOCATION configuré AVANT JWTManager(app) pour autoriser ?token=... sur les downloads
+app.config['JWT_TOKEN_LOCATION'] = ['headers', 'query_string']
 app.config['JWT_QUERY_STRING_NAME'] = 'token'
 jwt = JWTManager(app)
 
@@ -298,7 +290,7 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
                 ext = blob_name.rsplit('.', 1)[-1].lower() if '.' in blob_name else ''
                 mime_map = {'pdf': 'application/pdf', 'doc': 'application/msword', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'txt': 'text/plain'}
                 content_type = mime_map.get(ext, 'application/octet-stream')
-            logger.info(f"📤 Upload {blob_name} avec MIME: {content_type}")
+        logger.info(f"📤 Upload {blob_name} avec MIME: {content_type}")
         supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(blob_name, file_bytes, {"content-type": content_type, "upsert": "false"})
         return blob_name
     except Exception as e:
@@ -361,7 +353,6 @@ def get_signed_url(blob_name, expiration_minutes=60):
         response = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).create_signed_url(blob_name, expiration_minutes * 60)
         if not response:
             return None
-        # ✅ Compat selon version du client : 'signedURL' ou 'Signed URL'
         return response.get('signedURL') or response.get('Signed URL') or response.get('signedUrl')
     except Exception as e:
         logger.error(f"Signed URL error: {e}")
@@ -434,7 +425,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 return normalize_unicode(text.strip())
         except Exception as e:
             logger.warning(f"pdfplumber erreur: {e}")
-    
     if len(text.strip()) < 50 and OCR_AVAILABLE:
         try:
             logger.info(f"🔍 PDF scanné détecté, OCR mémoire-safe pour {filename}")
@@ -479,7 +469,6 @@ def extract_text_from_pdf_robust(file_bytes, filename):
             logger.warning(f"⚠️ Echec de l'OCR pour {filename}: {e}")
         finally:
             gc.collect()
-    
     if len(text.strip()) < 50 and PYPDF2_AVAILABLE:
         try:
             reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
@@ -521,29 +510,29 @@ def extract_text_from_docx_robust(file_bytes):
         if len(result) > 50: return normalize_unicode(result)
     except Exception as e:
         logger.warning(f"DOCX extraction avec python-docx echouee: {e}")
-        try:
-            import struct
-            text = ""
-            for i in range(0, len(file_bytes), 2):
-                if i + 1 < len(file_bytes):
-                    try:
-                        char = struct.unpack('<H', file_bytes[i:i+2])[0]
-                        if 32 <= char <= 126 or char in [10, 13]: text += chr(char)
-                        else: text += ' '
-                    except: text += ' '
-            text = re.sub(r'\s+', ' ', text).strip()
-            if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
-        except: pass
-        try:
-            for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
+    try:
+        import struct
+        text = ""
+        for i in range(0, len(file_bytes), 2):
+            if i + 1 < len(file_bytes):
                 try:
-                    text = file_bytes.decode(encoding, errors='ignore')
-                    text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
-                    text = re.sub(r'\s+', ' ', text).strip()
-                    if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
-                except: continue
-        except Exception as e:
-            logger.warning(f"Extraction brute echouee: {e}")
+                    char = struct.unpack('<H', file_bytes[i:i+2])[0]
+                    if 32 <= char <= 126 or char in [10, 13]: text += chr(char)
+                    else: text += ' '
+                except: text += ' '
+        text = re.sub(r'\s+', ' ', text).strip()
+        if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
+    except: pass
+    try:
+        for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
+            try:
+                text = file_bytes.decode(encoding, errors='ignore')
+                text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
+                text = re.sub(r'\s+', ' ', text).strip()
+                if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
+            except: continue
+    except Exception as e:
+        logger.warning(f"Extraction brute echouee: {e}")
     return ""
 
 def extract_text_from_txt(file_bytes):
@@ -643,7 +632,6 @@ GRILLE = {
         "description": "Data Analyst Finance - Analyse de donnees financieres et reporting"
     }
 }
-
 GRILLE["Responsable Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"], "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"], "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"], "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11, "description": "Responsable Administration de Credit - Gestion des dossiers de credit"}
 GRILLE["Analyste Credit CCB"] = {"eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"], "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"], "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"], "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"], "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10, "description": "Analyste Credit CCB - Analyse de risque de credit"}
 GRILLE["Archiviste (Administration Credit)"] = {"eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"], "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"], "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"], "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"], "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7, "description": "Archiviste - Gestion documentaire"}
@@ -750,7 +738,8 @@ def resume_interrupted_analyses():
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"❌ Erreur resume_interrupted_analyses: {e}")
-    threading.Timer(15, resume_interrupted_analyses).start()
+
+threading.Timer(15, resume_interrupted_analyses).start()
 
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
@@ -834,36 +823,36 @@ def parse_json_robust(result_text):
             return None
     except json.JSONDecodeError as e:
         logger.warning(f"⚠️ Erreur parsing JSON direct: {e}")
-        cleaned_text = result_text
-        cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
-        cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
-        cleaned_text = re_json.sub(r'[\x00-\x1F\x7F]', '', cleaned_text)
-        cleaned_text = re_json.sub(r'```json\s*', '', cleaned_text)
-        cleaned_text = re_json.sub(r'\s*```', '', cleaned_text)
-        cleaned_text = re_json.sub(r'^[^{]*', '', cleaned_text)
-        cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
-        try:
-            analyse = json.loads(cleaned_text)
-            if isinstance(analyse, list) and len(analyse) > 0 and isinstance(analyse[0], dict): analyse = analyse[0]
-            if isinstance(analyse, dict):
-                logger.info("✅ JSON parse apres nettoyage")
-                return analyse
-        except json.JSONDecodeError as e2:
-            logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
-            json_patterns = [r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?', r'(\{[\s\S]*\})', r'(\[[\s\S]*\])']
-            for pattern in json_patterns:
-                matches = re_json.findall(pattern, cleaned_text)
-                if matches:
-                    for match in matches:
-                        try:
-                            parsed = json.loads(match.strip())
-                            if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict): parsed = parsed[0]
-                            if isinstance(parsed, dict):
-                                logger.info("✅ JSON extrait avec regex")
-                                return parsed
-                        except json.JSONDecodeError: continue
-            logger.error("❌ Aucun JSON valide trouve dans la reponse")
-            return None
+    cleaned_text = result_text
+    cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
+    cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
+    cleaned_text = re_json.sub(r'[\x00-\x1F\x7F]', '', cleaned_text)
+    cleaned_text = re_json.sub(r'```json\s*', '', cleaned_text)
+    cleaned_text = re_json.sub(r'\s*```', '', cleaned_text)
+    cleaned_text = re_json.sub(r'^[^{]*', '', cleaned_text)
+    cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
+    try:
+        analyse = json.loads(cleaned_text)
+        if isinstance(analyse, list) and len(analyse) > 0 and isinstance(analyse[0], dict): analyse = analyse[0]
+        if isinstance(analyse, dict):
+            logger.info("✅ JSON parse apres nettoyage")
+            return analyse
+    except json.JSONDecodeError as e2:
+        logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
+    json_patterns = [r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?', r'(\{[\s\S]*\})', r'(\[[\s\S]*\])']
+    for pattern in json_patterns:
+        matches = re_json.findall(pattern, cleaned_text)
+        if matches:
+            for match in matches:
+                try:
+                    parsed = json.loads(match.strip())
+                    if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict): parsed = parsed[0]
+                    if isinstance(parsed, dict):
+                        logger.info("✅ JSON extrait avec regex")
+                        return parsed
+                except json.JSONDecodeError: continue
+    logger.error("❌ Aucun JSON valide trouve dans la reponse")
+    return None
 
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try: s = float(score) if score is not None else 0
@@ -897,7 +886,41 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
     if not points_forts: return sous_scores, False
     total = sum(sous_scores.values())
     if total > 0: return sous_scores, False
-    keyword_map = {'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'], 'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'], 'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'], 'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'], 'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'], 'qualite_cv': ['cv', 'dossier', 'synthese', 'document'], 'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'], 'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'], 'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'], 'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'], 'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'], 'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'], 'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'], 'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'], 'sql': ['sql', 'base de donnees', 'requetes', 'données'], 'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'], 'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'], 'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'], 'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'], 'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'], 'experience_audit': ['audit', 'controle', 'mission', 'recommandation'], 'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'], 'experience_archivage': ['archivage', 'document', 'ged', 'classification'], 'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'], 'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'], 'lettre_motivation': ['lettre', 'motivation', 'candidature'], 'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'], 'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'], 'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'], 'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'], 'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'], 'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'], 'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais']}
+    keyword_map = {
+        'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'],
+        'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'],
+        'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'],
+        'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'],
+        'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'],
+        'qualite_cv': ['cv', 'dossier', 'synthese', 'document'],
+        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'],
+        'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'],
+        'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'],
+        'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'],
+        'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'],
+        'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'],
+        'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'],
+        'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'],
+        'sql': ['sql', 'base de donnees', 'requetes', 'données'],
+        'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'],
+        'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'],
+        'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'],
+        'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'],
+        'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'],
+        'experience_audit': ['audit', 'controle', 'mission', 'recommandation'],
+        'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'],
+        'experience_archivage': ['archivage', 'document', 'ged', 'classification'],
+        'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'],
+        'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
+        'lettre_motivation': ['lettre', 'motivation', 'candidature'],
+        'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'],
+        'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'],
+        'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'],
+        'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'],
+        'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'],
+        'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'],
+        'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais']
+    }
     corrections = []
     for key in list(sous_scores.keys()):
         max_val = grille.get('scores_max', {}).get(key, 1)
@@ -931,6 +954,7 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 4. "Supervision des activites commerciales" = MANAGEMENT VALIDE
 5. "Encadrer, diriger et motiver les gestionnaires" = MANAGEMENT D'EQUIPE VALIDE
 6. "Directeur par interim" ou "Directeur interimaire" = MANAGEMENT VALIDE (2/3)
+
 🔴 REGLES D'INTERPRETATION DES CERTIFICATIONS :
 1. "Frankfurt School" = CERTIFICATION BANCAIRE VALABLE (+1)
 2. "Moody's" = CERTIFICATION RISQUE VALABLE (+1)
@@ -939,6 +963,7 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 5. "HSK 5" ou "HSK 6" = CERTIFICATION LANGUE VALABLE (trilingue)
 6. "TOEFL", "IELTS", "Cambridge" = CERTIFICATION ANGLAIS VALABLE
 7. "CDCS", "CSDG", "CGFT", "ICC" = CERTIFICATION TRADE FINANCE VALABLE
+
 🔴 CAS PARTICULIERS :
 1. Chef d'agence (meme interimaire) = EXEMPTE des criteres eliminatoires 4, 5, 6
 2. Bac+3 + 10+ ans d'experience = DIPLOME VALIDE (compensation)
@@ -954,7 +979,7 @@ def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
 1. Les SOUS-SCORES doivent être évalués INDEPENDAMMENT des critères éliminatoires.
 2. Un critère éliminatoire non satisfait NE DOIT JAMAIS forcer les sous-scores à 0.
 3. Si tu détectes un point fort (ex: "management d'équipe", "anglais certifié", "parcours international"),
-le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
+   le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
 4. Exemple CORRECT : "Directeur par intérim" + "trilingue" → management=2, anglais=2, MÊME SI "aucune expérience bancaire".
 5. Exemple INCORRECT (INTERDIT) : points forts détectés mais TOUS les sous-scores = 0.
 6. Les sous-scores reflètent ce que le candidat A, pas ce qu'il n'a pas.
@@ -965,11 +990,14 @@ le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire e
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
     seuils_str = f"Entretien prioritaire >= {seuils.get('prioritaire', 11)} | Potentiel >= {seuils.get('potentiel', 7)} | Rejet < {seuils.get('potentiel', 7)}"
     system_prompt = f"""Tu es un consultant senior en recrutement bancaire avec 20 ans d'experience en Afrique centrale et de l'Ouest (CEMAC/UEMOA).
+
 POSTE ANALYSE : {poste}
 DESCRIPTION : {grille.get('description', 'Poste bancaire')}
+
 Tu dois analyser STRICTEMENT selon la grille officielle fournie. Tu es le SEUL moteur d'analyse.
 {regles_interpretation}
 {regles_coherence}
+
 REGLES ABSOLUES D'ANALYSE :
 1. Tu DOIS comprendre le SENS des phrases et le CONTEXTE METIER.
 2. Tu ne JAMAIS inventer des faits qui ne sont PAS dans les documents.
@@ -979,20 +1007,28 @@ REGLES ABSOLUES D'ANALYSE :
 6. Tu utilises le contexte CEMAC/UEMOA (COBAC, BEAC, reglementation locale).
 7. Une interpretation RAISONNABLE est attendue : un profil avec 17 ans d'experience bancaire est senior.
 8. Les postes de management (Acting Branch Manager, Profit Center Manager, Chef de service, Directeur interimaire) sont consideres comme de l'experience manageriale VALIDE.
+
 🔴 CRITERES ELIMINATOIRES (rejet immediat si non satisfaits) :
 {chr(10).join(f"- {c}" for c in grille.get('eliminatoire', []))}
+
 🟠 POINTS A VERIFIER dans le CV :
 {chr(10).join(f"- {c}" for c in grille.get('a_verifier', []))}
+
 🟡 SIGNAUX FORTS - candidat prioritaire :
 {chr(10).join(f"- {c}" for c in grille.get('signaux_forts', []))}
+
 ⚠️ POINTS D'ATTENTION :
 {chr(10).join(f"- {c}" for c in grille.get('points_attention', []))}
+
 📊 GRILLE DE SCORING (MAX {grille.get('score_max_total', 14)}) :
 {chr(10).join(f"- {k}: {v}/max" for k, v in grille.get('scores_max', {}).items())}
+
 🎯 SEUILS D'INTERPRETATION :
 {seuils_str}
+
 REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
+
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
 "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
@@ -1011,14 +1047,19 @@ FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
 "anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
+
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
     user_message = f"""=== DOCUMENTS A ANALYSER ===
+
 CV DU CANDIDAT :
 {cv_text[:12000]}
+
 LETTRE DE MOTIVATION :
 {lettre_text[:3000] if lettre_text else '(Aucune)'}
+
 ATTESTATIONS :
 {''.join(attestation_texts_list)[:3000] if attestation_texts_list else '(Aucune)'}
+
 === INSTRUCTIONS ===
 Analyse strictement selon la grille. Verifie chaque critere eliminatoire.
 Le score_total est la SOMME des sous-scores.
@@ -1027,6 +1068,7 @@ Sois rigoureux et professionnel.
 INTERPRETE RAISONNABLEMENT les postes de management et les certifications.
 Pour le poste MRC, verifie ATTENTIVEMENT la maitrise de l'anglais et l'exposition Corporate.
 Pour le poste Chargé de Trade Finance, verifie ATTENTIVEMENT la maitrise des instruments documentaires, SWIFT, UCP 600, URDG 758, LCB-FT, et la réglementation CEMAC/BEAC.
+
 ⚠️ RAPPEL COHÉRENCE : Si tu détectes des points forts (management, anglais, international, etc.),
 les sous-scores correspondants DOIVENT être > 0, MÊME si un critère éliminatoire est non satisfait.
 Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés."""
@@ -1047,9 +1089,9 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                         logger.info(f"   ✅ Gemini réponse valide: {len(content)} caractères")
                         return content
                     else:
-                        logger.warning(f"   ⚠️ Gemini réponse trop courte")
+                        logger.warning("   ⚠️ Gemini réponse trop courte")
                 else:
-                    logger.warning(f"   ⚠️ Gemini réponse vide")
+                    logger.warning("   ⚠️ Gemini réponse vide")
             else:
                 payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}], "temperature": 0.1, "max_tokens": 4096, "timeout": IA_MODEL_TIMEOUT, "extra_headers": {"HTTP-Referer": "https://recrutment.onrender.com", "X-Title": "RecrutBank CV Analyzer"}, "response_format": {"type": "json_object"}}
                 logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
@@ -1115,12 +1157,12 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         with _ia_semaphore:
             logger.info(f"🔄 Tentative avec {model_config['name']}...")
             result_text = call_ia_model(model_config["client"], model_config["model"], system_prompt, user_message, supports_reasoning=model_config.get("supports_reasoning", False), is_gemini=model_config.get("is_gemini", False))
-            if result_text and len(result_text.strip()) > 50:
-                used_model = model_config["name"]
-                logger.info(f"✅ Analyse reussie avec {used_model}")
-                break
-            else:
-                logger.warning(f"⚠️ {model_config['name']} n'a pas retourne de reponse valide")
+        if result_text and len(result_text.strip()) > 50:
+            used_model = model_config["name"]
+            logger.info(f"✅ Analyse reussie avec {used_model}")
+            break
+        else:
+            logger.warning(f"⚠️ {model_config['name']} n'a pas retourne de reponse valide")
     if not result_text or len(result_text.strip()) < 50:
         logger.error("❌ Tous les modeles IA ont echoue")
         return None
@@ -1171,7 +1213,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v14.5-cdotchad-api', 'moteur': 'IA_100%', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'IA_100%', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v14.6-zip-robust', 'moteur': 'IA_100%', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'IA_100%', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
@@ -1189,7 +1231,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             if cv_bytes:
                 cv_text = extract_text_robust_from_bytes(cv_bytes, cv_filename)
                 if len(cv_text) > MAX_TEXT_SIZE: cv_text = cv_text[:MAX_TEXT_SIZE]
-                logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
+            logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
         if not cv_text or len(cv_text.strip()) < 30:
             logger.warning(f"CV manquant ou vide pour {token}")
             if supabase: supabase.table('candidats').update({"score": "0", "decision": "Rejet - CV manquant", "statut": "rejete", "analyse_status": "error"}).eq('token', token).execute()
@@ -1200,7 +1242,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             if lm_bytes:
                 lm_text = extract_text_robust_from_bytes(lm_bytes, lettre_filename)
                 if len(lm_text) > MAX_TEXT_SIZE: lm_text = lm_text[:MAX_TEXT_SIZE]
-                logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
+            logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
         att_texts = []
         for fn in (attestation_filenames or []):
             if fn:
@@ -1243,7 +1285,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         coherence_flag = " [COHÉRENCE FORCÉE]" if score_breakdown.get('coherence_applied') else ""
         logger.info(f"[{decision}] Score {token}: {score}/{score_max} → statut: {statut} (modele: {model_used}, flags: {len(flags_elim)}){coherence_flag}")
     except Exception as e:
-        import traceback
         traceback.print_exc()
         logger.error(f"Erreur analyse {token}: {str(e)}")
         if supabase:
@@ -1449,7 +1490,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         return buf
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
-        import traceback
         traceback.print_exc()
         return None
 
@@ -1577,7 +1617,7 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
                 for run in paragraph.runs:
                     run.bold = True
                     run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
-                    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             from docx.oxml import OxmlElement
             shading = OxmlElement('w:shd')
             shading.set(qn('w:fill'), '1E293B')
@@ -1631,16 +1671,19 @@ def login():
     email = data.get('email', '').strip().lower()
     password = data.get('password', '')
     hashed_password = hash_pwd(password)
-    if supabase:
-        try:
-            response = supabase.table('recruteurs').select('*').eq('email', email).execute()
-            if response.data and len(response.data) > 0:
-                recruteur = response.data[0]
-                if recruteur.get('password') == hashed_password:
-                    access_token = create_access_token(identity=str(recruteur['id']))
-                    return jsonify({'token': access_token, 'nom': recruteur.get('nom', 'Recruteur'), 'email': recruteur.get('email', email)}), 200
-        except Exception as e:
-            logger.error(f"Erreur login: {e}")
+    # ✅ CORRECTION : retours explicites dans tous les cas (plus de None -> 500)
+    if not supabase:
+        return jsonify({'error': 'Service indisponible'}), 503
+    try:
+        response = supabase.table('recruteurs').select('*').eq('email', email).execute()
+        if response.data and len(response.data) > 0:
+            recruteur = response.data[0]
+            if recruteur.get('password') == hashed_password:
+                access_token = create_access_token(identity=str(recruteur['id']))
+                return jsonify({'token': access_token, 'nom': recruteur.get('nom', 'Recruteur'), 'email': recruteur.get('email', email)}), 200
+    except Exception as e:
+        logger.error(f"Erreur login: {e}")
+        return jsonify({'error': 'Erreur interne lors de la connexion'}), 500
     return jsonify({'error': 'Identifiants incorrects'}), 401
 
 @app.route('/api/candidats/postuler', methods=['POST'])
@@ -1697,17 +1740,18 @@ def postuler():
             nom_complet = f"{prenom} {nom}".strip()
             sujet_confirmation = f"Confirmation de candidature – {poste}"
             corps_confirmation = f"""Bonjour {nom_complet},
+
 Nous accusons reception de votre candidature pour le poste de {poste}.
 Votre dossier sera analyse par notre systeme d'intelligence artificielle dans les plus brefs delais.
 Vous recevrez une notification lorsque l'analyse sera terminee.
 Sans reponse de notre part sous deux (2) semaines, veuillez considerer que votre candidature n'a pas ete retenue.
 Pour toute information : contact@cdotchad.com.
+
 Cordialement,
 L'equipe RecrutBank"""
             threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
             return jsonify({'message': 'Candidature soumise avec succes', 'token': token, 'numero_dossier': numero_dossier, 'analyse': analyse_msg, 'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture', 'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"}), 201
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
@@ -1929,7 +1973,6 @@ def reanalyze_all_candidates():
         gc.collect()
         return jsonify({'message': f'Reanalyse terminee en {elapsed:.1f}s', 'reanalyzed_count': reanalyzed_count, 'total_candidates': len(candidates_to_reanalyze), 'skipped_closed_posts': candidates_skipped, 'workers_used': MAX_WORKERS, 'elapsed_seconds': round(elapsed, 1), 'errors': errors[:10]}), 202
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
@@ -1976,7 +2019,6 @@ def reanalyze_by_poste(poste):
         gc.collect()
         return jsonify({'message': f'Reanalyse terminee pour le poste "{poste}"', 'poste': poste, 'statut': 'actif', 'reanalyzed_count': reanalyzed_count, 'total_candidates': len(candidates_with_cv), 'workers_used': MAX_WORKERS, 'elapsed_seconds': round(elapsed, 1), 'errors': errors[:10]}), 202
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
@@ -1993,6 +2035,7 @@ def cleanup_closed_statuses():
     return jsonify({'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)', 'fixed': fixed, 'postes_concernes': POSTES_CLOTURES}), 200
 
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
+@jwt_required()  # ✅ CORRECTION SÉCURITÉ : les CV ne sont plus publics (le front envoie déjà le JWT)
 def download_upload(filename):
     if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     try:
@@ -2070,127 +2113,177 @@ def export_candidates(fmt):
         else:
             return jsonify({'error': f'Format inconnu: {fmt}. Utilisez excel, pdf, word ou csv.'}), 400
     except Exception as e:
-        import traceback
         traceback.print_exc()
         logger.error(f"Erreur export: {e}")
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ TELECHARGEMENT DES DOSSIERS EN ZIP - VERSION ROBUSTE (SUPABASE)
+# ✅ TÉLÉCHARGEMENT DES DOSSIERS EN ZIP — VERSION ROBUSTE v2 (SUPABASE)
+# Correctifs intégrés :
+#   1. Mémoire-safe : del data + gc.collect() après CHAQUE fichier (anti-OOM Render)
+#   2. Upload Storage fiable : vérification explicite du bucket, content-type,
+#      retries, compatibilité upsert str/bool, logs verbeux
+#   3. Heartbeat à chaque candidat + GC tous les 5 candidats
+#   4. Download servi via fichier temporaire (RAM ~divisée par 2)
+#   5. Routes /zip/debug/<job_id> et /zip/jobs pour diagnostic et reprise
 # =====================================================================
+ZIP_GC_EVERY = 5  # garbage collector complet tous les N candidats
 
-# BLOC B : Génération ZIP robuste avec heartbeat
-def _build_zip_job_robust(job_id, candidats, poste_filter):
-    """Génère le ZIP et le stocke dans Supabase avec heartbeat à chaque candidat"""
+def _zip_heartbeat(job_id, progress=None, status=None, extra=None):
+    """Met à jour updated_at (+ progress/status éventuels) du job ZIP."""
+    if not supabase: return
+    payload = {'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    if progress is not None: payload['progress'] = progress
+    if status is not None: payload['status'] = status
+    if extra: payload.update(extra)
     try:
-        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        supabase.table('zip_jobs').update({'status': 'running', 'updated_at': now_iso}).eq('job_id', job_id).execute()
+        supabase.table('zip_jobs').update(payload).eq('job_id', job_id).execute()
+    except Exception as e:
+        logger.warning(f"ZIP heartbeat {job_id} echoue (non bloquant): {e}")
+
+def _build_zip_job_robust(job_id, candidats, poste_filter):
+    """Génère le ZIP en streaming mémoire-safe puis l'uploade dans Supabase Storage."""
+    tmp_path = None
+    total = len(candidats)
+    logger.info(f"📦 ZIP {job_id}: démarrage ({total} candidats, poste='{poste_filter or 'tous'}')")
+    try:
+        _zip_heartbeat(job_id, status='running')
+
+        # ✅ CORRECTIF #2 : vérification EXPLICITE du bucket (plus de create_bucket avalé).
+        # Supabase Storage crée automatiquement les dossiers parents à l'upload :
+        # il n'y a donc rien à "créer", mais le bucket parent doit être accessible.
+        try:
+            supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('', {"limit": 1})
+        except Exception as be:
+            raise RuntimeError(f"Bucket Storage '{SUPABASE_STORAGE_BUCKET}' inaccessible: {be}")
 
         tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
         tmp_path = tmp_file.name
         tmp_file.close()
 
+        files_added = 0
+        files_missing = 0
         with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             for idx, c in enumerate(candidats):
                 cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
-                dossier = c.get('numero_dossier', 'SansNumero')
+                cand_name = cand_name.replace('/', '_').replace('\\', '_')
+                dossier = str(c.get('numero_dossier', 'SansNumero')).replace('/', '_').replace('\\', '_')
                 folder = f"{dossier}_{cand_name}"
 
-                if c.get('cv_filename'):
-                    try:
-                        data = download_file_from_supabase_robust(c['cv_filename'])
-                        if data: zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
-                    except Exception as e: logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
-                if c.get('lettre_filename'):
-                    try:
-                        data = download_file_from_supabase_robust(c['lettre_filename'])
-                        if data: zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
-                    except Exception as e: logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
+                pieces = [('CV', c.get('cv_filename')), ('Lettre', c.get('lettre_filename'))]
                 atts = c.get('attestation_filenames_parsed', [])
                 if isinstance(atts, str):
                     try: atts = json.loads(atts)
-                    except: atts = []
-                for att in atts:
+                    except Exception: atts = []
+                for att in (atts or []):
+                    pieces.append(('Certificat', att))
+
+                for label, blob in pieces:
+                    if not blob: continue
+                    data = None
                     try:
-                        data = download_file_from_supabase_robust(att)
-                        if data: zf.writestr(f"{folder}/Certificat_{att}", data)
-                    except Exception as e: logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
+                        data = download_file_from_supabase_robust(blob)
+                        if data:
+                            zf.writestr(f"{folder}/{label}_{blob}", data)
+                            files_added += 1
+                        else:
+                            files_missing += 1
+                    except Exception as e:
+                        files_missing += 1
+                        logger.warning(f"ZIP {job_id}: {label} manquant pour {folder}: {e}")
+                    finally:
+                        # ✅ CORRECTIF #1 : libération IMMÉDIATE de la mémoire
+                        if data is not None:
+                            del data
+                        gc.collect()
 
-                # ✅ HEARTBEAT : progress + updated_at à CHAQUE candidat
-                supabase.table('zip_jobs').update({
-                    'progress': idx + 1,
-                    'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
-                }).eq('job_id', job_id).execute()
-                gc.collect()
+                # Heartbeat à CHAQUE candidat (progress + updated_at)
+                _zip_heartbeat(job_id, progress=idx + 1)
+                if (idx + 1) % ZIP_GC_EVERY == 0:
+                    gc.collect()
+                logger.info(f"📦 ZIP {job_id}: candidat {idx + 1}/{total} traité ({folder})")
 
-        # ✅ BLOC A2 : si le dossier cible n'existe pas encore dans Storage, le creer (sinon upload 400)
-        try:
-            listing = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('zip_exports')
-            if listing is None:
-                supabase.storage.from_(SUPABASE_STORAGE_BUCKET).create_bucket('zip_exports', {'public': False})
-        except Exception:
-            pass  # dossier inexistant -> on tentera la creation via l'upload avec x-upsert
+        zip_size = os.path.getsize(tmp_path)
+        logger.info(f"📦 ZIP {job_id}: archive construite — {files_added} fichier(s), {files_missing} manquant(s), {zip_size / (1024*1024):.2f} Mo")
 
-        # Upload du ZIP final dans Supabase Storage (avec retry + upsert)
+        # Upload du ZIP final dans Supabase Storage (retry + upsert + content-type)
         zip_filename = f"zip_exports/{job_id}.zip"
         last_upload_err = None
         for attempt in range(3):
             try:
+                _zip_heartbeat(job_id)  # rafraîchit updated_at pendant l'upload
                 with open(tmp_path, 'rb') as f:
-                    supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(zip_filename, f, {"upsert": "true"})
+                    try:
+                        # Format str prouvé en production (mêmes options que l'upload des CV)
+                        resp = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
+                            zip_filename, f, {"content-type": "application/zip", "upsert": "true"})
+                    except TypeError:
+                        # Compatibilité clients récents qui exigent un booléen
+                        f.seek(0)
+                        resp = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
+                            zip_filename, f, {"content-type": "application/zip", "upsert": True})
+                if isinstance(resp, dict) and resp.get('error'):
+                    raise RuntimeError(f"Storage a renvoyé une erreur: {resp['error']}")
+                logger.info(f"✅ ZIP {job_id}: upload réussi vers {zip_filename} (tentative {attempt + 1})")
                 last_upload_err = None
                 break
             except Exception as ue:
                 last_upload_err = ue
-                logger.warning(f"ZIP upload tentative {attempt+1}/3 echouee pour {job_id}: {ue}")
+                logger.warning(f"ZIP upload tentative {attempt + 1}/3 echouee pour {job_id}: {ue}")
                 time.sleep(2 * (attempt + 1))
         if last_upload_err is not None:
             raise RuntimeError(f"Echec upload ZIP vers Supabase Storage apres 3 tentatives: {last_upload_err}")
 
-        # ✅ BLOC A2 : verifier que l'objet est reellement present avant de marquer 'done'
+        # Vérifier que l'objet est réellement présent avant de marquer 'done'
         try:
             check = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).info(zip_filename)
             if not check:
                 raise RuntimeError("Objet ZIP absent de Storage apres upload")
         except Exception as ie:
-            logger.warning(f"ZIP info() indisponible ({ie}), verification par list()")
-            files = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('zip_exports')
-            if not any(getattr(x, 'name', x.get('name') if isinstance(x, dict) else None) == f"{job_id}.zip" for x in (files or [])):
-                raise RuntimeError("Verification finale: ZIP introuvable dans Storage")
+            logger.warning(f"ZIP {job_id}: info() indisponible ({ie}), verification par list()")
+            try:
+                files = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('zip_exports', {"limit": 1000})
+                names = [(x.get('name') if isinstance(x, dict) else getattr(x, 'name', None)) for x in (files or [])]
+                if f"{job_id}.zip" not in names:
+                    raise RuntimeError("Verification finale: ZIP introuvable dans Storage")
+            except RuntimeError:
+                raise
+            except Exception as le:
+                logger.warning(f"ZIP {job_id}: list() echoue aussi ({le}) — upload deja confirme, on continue")
 
-        # Marquer comme terminé
+        # Marquer comme terminé (et effacer une éventuelle erreur précédente)
         supabase.table('zip_jobs').update({
             'status': 'done',
             'storage_path': zip_filename,
-            'progress': len(candidats),
+            'progress': total,
+            'error_message': None,
             'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
         }).eq('job_id', job_id).execute()
-
-        try: os.remove(tmp_path)
-        except: pass
+        logger.info(f"✅ ZIP {job_id}: TERMINÉ et prêt au téléchargement ({zip_filename})")
 
     except Exception as e:
-        logger.error(f"Erreur generation ZIP job {job_id}: {e}")
+        logger.error(f"❌ Erreur generation ZIP job {job_id}: {e}")
+        traceback.print_exc()
         try:
             supabase.table('zip_jobs').update({
                 'status': 'error',
                 'error_message': str(e)[:500],
                 'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
             }).eq('job_id', job_id).execute()
-        except: pass
-        try:
-            if 'tmp_path' in locals() and os.path.exists(tmp_path): os.remove(tmp_path)
-        except: pass
+        except Exception: pass
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try: os.remove(tmp_path)
+            except Exception: pass
+        gc.collect()
 
-# BLOC A : Reprise des jobs ZIP orphelins avec snapshot
 def resume_orphaned_zip_jobs():
-    """Reprend les jobs ZIP interrompus, en respectant les filtres d'origine"""
+    """Reprend les jobs ZIP interrompus, en respectant les filtres d'origine (snapshot)."""
     if not supabase: return
     try:
         now = datetime.datetime.now(datetime.timezone.utc)
         three_min_ago = (now - datetime.timedelta(minutes=3)).isoformat()
         ten_min_ago = (now - datetime.timedelta(minutes=10)).isoformat()
-
         # 1) Marquer en erreur les jobs vraiment morts (aucune progression depuis 10 min)
         stale = supabase.table('zip_jobs').select('job_id').eq('status', 'running').lt('updated_at', ten_min_ago).execute()
         for s in (stale.data or []):
@@ -2199,19 +2292,16 @@ def resume_orphaned_zip_jobs():
                 'error_message': 'Generation interrompue (serveur redemarre). Relancez le telechargement.'
             }).eq('job_id', s['job_id']).execute()
             logger.warning(f"🧟 Job ZIP {s['job_id']} marque en erreur (stale > 10min)")
-
         # 2) Reprendre les jobs récents interrompus (3 à 10 min) avec leurs vrais candidats
         orphans = supabase.table('zip_jobs').select('*').eq('status', 'running').lt('updated_at', three_min_ago).execute()
         if not orphans.data:
             logger.info("✅ Aucun job ZIP orphelin à reprendre")
             return
-
         logger.info(f"🔄 Reprise de {len(orphans.data)} job(s) ZIP orphelin(s)")
         for job in orphans.data:
             job_id = job.get('job_id')
             tokens_json = job.get('candidate_tokens')
             if not tokens_json:
-                # Pas de snapshot : on ne peut pas reprendre fidèlement → erreur propre
                 supabase.table('zip_jobs').update({
                     'status': 'error',
                     'error_message': 'Job interrompu sans snapshot. Relancez le telechargement.'
@@ -2219,19 +2309,17 @@ def resume_orphaned_zip_jobs():
                 continue
             try: tokens = json.loads(tokens_json)
             except Exception: continue
-            # Récupérer UNIQUEMENT les candidats du job d'origine (même filtre)
             resp = supabase.table('candidats').select('*').in_('token', tokens).execute()
             candidats = resp.data or []
             for c in candidats:
                 if c.get('attestation_filenames'):
                     try: c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
-                    except: c['attestation_filenames_parsed'] = []
+                    except Exception: c['attestation_filenames_parsed'] = []
             logger.info(f"🔄 Job {job_id} relancé avec {len(candidats)} candidats (snapshot)")
             threading.Thread(target=_build_zip_job_robust, args=(job_id, candidats, ''), daemon=True).start()
     except Exception as e:
         logger.error(f"❌ Erreur resume_orphaned_zip_jobs: {e}")
 
-# Routes ZIP robustes
 @app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
 @jwt_required()
 def start_zip_dossiers():
@@ -2240,10 +2328,8 @@ def start_zip_dossiers():
         poste_filter = request.args.get('poste', '')
         date_start = request.args.get('date_start', '')
         date_end = request.args.get('date_end', '')
-
         response = supabase.table('candidats').select('*').execute()
         all_candidats = response.data if response.data else []
-
         result = []
         for c in all_candidats:
             if poste_filter and c.get('poste') != poste_filter: continue
@@ -2259,13 +2345,9 @@ def start_zip_dossiers():
                 try: c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
                 except Exception: c['attestation_filenames_parsed'] = []
             result.append(c)
-
         if not result: return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
-
         job_id = uuid.uuid4().hex
-        candidate_tokens = [c.get('token') for c in result]  # ✅ BLOC C : snapshot des filtres
-
-        # BLOC C : Enregistrer l'état initial avec snapshot des tokens
+        candidate_tokens = [c.get('token') for c in result]  # snapshot des filtres
         supabase.table('zip_jobs').insert({
             'job_id': job_id,
             'status': 'pending',
@@ -2275,10 +2357,8 @@ def start_zip_dossiers():
             'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
         }).execute()
-
-        # Lancer le thread en arrière-plan
+        logger.info(f"📦 ZIP {job_id}: job créé ({len(result)} candidats, poste='{poste_filter or 'tous'}')")
         threading.Thread(target=_build_zip_job_robust, args=(job_id, result, poste_filter), daemon=True).start()
-
         return jsonify({'job_id': job_id, 'total': len(result)}), 200
     except Exception as e:
         logger.error(f"Erreur start ZIP: {e}")
@@ -2296,7 +2376,8 @@ def get_zip_status(job_id):
             'status': job.get('status', 'pending'),
             'progress': job.get('progress', 0),
             'total': job.get('total', 0),
-            'error': job.get('error_message')
+            'error': job.get('error_message'),
+            'updated_at': job.get('updated_at')
         }), 200
     except Exception as e:
         logger.error(f"Erreur get_zip_status: {e}")
@@ -2314,33 +2395,37 @@ def download_zip_dossiers(job_id):
             return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
         storage_path = job.get('storage_path')
         if not storage_path: return jsonify({'error': 'Chemin de stockage introuvable'}), 404
-
-        # Nom de fichier telecharge propre (plus explicite que job_id)
         poste_filter = request.args.get('poste', '')
         base = "Dossiers_Candidats"
         if poste_filter:
             base += "_" + re.sub(r"[^A-Za-z0-9_-]+", "_", poste_filter)
         download_name = base + ".zip"
-
-        # 1) Telecharger le ZIP depuis Storage et le servir directement en piece jointe.
-        # ✅ CORRECTION : avant, on faisait une redirection 302 vers l'URL signee Supabase.
-        # En production (dashboard servi via un proxy, navigation navigateur sans header
-        # Authorization), cette redirection cross-site empechait le navigateur de declencher
-        # le telechargement (fichier jamais recu / erreur CORS). Servir nous-memes le fichier
-        # avec Content-Disposition: attachment est la methode fiable.
+        # 1) Télécharger depuis Storage puis servir via fichier temporaire (mémoire-safe)
         zip_bytes = None
         try:
             zip_bytes = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).download(storage_path)
         except Exception as e_dl:
             logger.warning(f"ZIP download: echec du telechargement Storage ({e_dl}), tentative via URL signee")
-
         if zip_bytes:
-            return send_file(io.BytesIO(zip_bytes),
-                             mimetype='application/zip',
-                             as_attachment=True,
-                             download_name=download_name)
-
-        # 2) FALLBACK : URL signee Supabase (si le telechargement direct a echoue)
+            # ✅ CORRECTIF : on écrit sur disque puis on sert le fichier, au lieu de
+            # garder bytes + BytesIO (copie) en RAM simultanément (anti-OOM 512 Mo).
+            tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+            try:
+                tmp.write(zip_bytes)
+                tmp.close()
+            except Exception:
+                tmp.close()
+                raise
+            finally:
+                del zip_bytes
+            resp = send_file(tmp.name, mimetype='application/zip', as_attachment=True, download_name=download_name, conditional=True)
+            @resp.call_on_close
+            def _cleanup_zip_tmp(p=tmp.name):
+                try: os.remove(p)
+                except Exception: pass
+            logger.info(f"✅ ZIP {job_id}: servi au navigateur ({download_name})")
+            return resp
+        # 2) FALLBACK : URL signée Supabase (si le téléchargement direct a échoué)
         try:
             signed_url_resp = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).create_signed_url(storage_path, 300)
             signed_url = None
@@ -2360,6 +2445,48 @@ def download_zip_dossiers(job_id):
             return jsonify({'error': 'Impossible de recuperer le ZIP depuis le stockage'}), 500
     except Exception as e:
         logger.error(f"Erreur download_zip_dossiers: {e}")
+        return jsonify({'error': str(e)}), 500
+
+# ✅ NOUVEAU : route de diagnostic (cause exacte d'un échec ZIP)
+@app.route('/api/recruteur/dossiers/zip/debug/<job_id>', methods=['GET'])
+@jwt_required()
+def debug_zip_job(job_id):
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
+    try:
+        r = supabase.table('zip_jobs').select('*').eq('job_id', job_id).execute()
+        job = r.data[0] if r.data else None
+        storage_info = None
+        if job and job.get('storage_path'):
+            try:
+                storage_info = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).info(job['storage_path'])
+            except Exception as e:
+                storage_info = {'error': str(e)}
+        try:
+            files = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('zip_exports', {"limit": 50})
+            storage_list = [{'name': (x.get('name') if isinstance(x, dict) else getattr(x, 'name', None))} for x in (files or [])]
+        except Exception as e:
+            storage_list = {'error': str(e)}
+        return jsonify({
+            'job': job,
+            'storage_info': storage_info,
+            'zip_exports_listing': storage_list,
+            'bucket': SUPABASE_STORAGE_BUCKET,
+            'server_time': datetime.datetime.now(datetime.timezone.utc).isoformat()
+        }), 200
+    except Exception as e:
+        logger.error(f"Erreur debug_zip_job: {e}")
+        return jsonify({'error': str(e)}), 500
+
+# ✅ NOUVEAU : liste des derniers jobs ZIP (pour reprise / suivi)
+@app.route('/api/recruteur/dossiers/zip/jobs', methods=['GET'])
+@jwt_required()
+def list_zip_jobs():
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
+    try:
+        r = supabase.table('zip_jobs').select('job_id, status, progress, total, storage_path, error_message, created_at, updated_at').order('created_at', desc=True).limit(10).execute()
+        return jsonify(r.data or []), 200
+    except Exception as e:
+        logger.error(f"Erreur list_zip_jobs: {e}")
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
@@ -2477,7 +2604,7 @@ def cdotchad_postes():
 # INITIALISATION
 # =====================================================================
 sync_postes_to_memory()
-resume_orphaned_zip_jobs()  # ✅ Relance les jobs ZIP bloqués après redémarrage
+resume_orphaned_zip_jobs()  # Relance les jobs ZIP bloqués après redémarrage
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
