@@ -1384,11 +1384,24 @@ def parse_json_robust(result_text):
         return None
     try:
         analyse = json.loads(result_text.strip())
-        logger.info("✅ JSON parse avec succes")
-        return analyse
+        
+        # ✅ CORRECTION CRITIQUE : Si l'IA renvoie une liste, on extrait le premier élément
+        if isinstance(analyse, list):
+            if len(analyse) > 0 and isinstance(analyse[0], dict):
+                analyse = analyse[0]
+            else:
+                logger.warning("⚠️ JSON est une liste vide ou invalide")
+                return None
+        
+        if isinstance(analyse, dict):
+            logger.info("✅ JSON parse avec succes")
+            return analyse
+        else:
+            logger.warning(f"⚠️ Format JSON inattendu: {type(analyse)}")
+            return None
+            
     except json.JSONDecodeError as e:
         logger.warning(f"⚠️ Erreur parsing JSON direct: {e}")
-        
         cleaned_text = result_text
         cleaned_text = re_json.sub(r'//.*?$', '', cleaned_text, flags=re_json.MULTILINE)
         cleaned_text = re_json.sub(r',(\s*[}\]])', r'\1', cleaned_text)
@@ -1400,8 +1413,11 @@ def parse_json_robust(result_text):
         
         try:
             analyse = json.loads(cleaned_text)
-            logger.info("✅ JSON parse apres nettoyage")
-            return analyse
+            if isinstance(analyse, list) and len(analyse) > 0 and isinstance(analyse[0], dict):
+                analyse = analyse[0]
+            if isinstance(analyse, dict):
+                logger.info("✅ JSON parse apres nettoyage")
+                return analyse
         except json.JSONDecodeError as e2:
             logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
             
@@ -1416,15 +1432,16 @@ def parse_json_robust(result_text):
                     for match in matches:
                         try:
                             parsed = json.loads(match.strip())
-                            if isinstance(parsed, (dict, list)):
+                            if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict):
+                                parsed = parsed[0]
+                            if isinstance(parsed, dict):
                                 logger.info("✅ JSON extrait avec regex")
                                 return parsed
                         except json.JSONDecodeError:
                             continue
             
-            logger.error("❌ Aucun JSON trouve dans la reponse")
+            logger.error("❌ Aucun JSON valide trouve dans la reponse")
             return None
-
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try:
         s = float(score) if score is not None else 0
