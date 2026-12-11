@@ -1,6 +1,12 @@
 FROM python:3.11-slim
 
-RUN apt-get update && apt-get install -y \
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    MALLOC_ARENA_MAX=2
+
+# Dépendances OCR (pytesseract + pdf2image) pour les PDF scannés
+RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-fra \
     poppler-utils \
@@ -14,15 +20,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY . .
 
-ENV PORT 10000
+ENV PORT=10000
 EXPOSE 10000
 
-# ✅ 1 worker + 2 threads + max_requests=50 pour libérer la mémoire périodiquement
-CMD gunicorn --bind 0.0.0.0:$PORT \
-    --timeout 600 \
-    --workers 1 \
-    --threads 2 \
-    --max-requests 50 \
-    --max-requests-jitter 10 \
-    --worker-class gthread \
-    server:app
+# ✅ workers 1 / threads 8 : les threads PARTAGENT la RAM (pas de multiplication)
+# ❌ PAS de --max-requests : le recyclage tuait les threads ZIP/IA en plein vol
+# ✅ exec : gunicorn reçoit SIGTERM directement → arrêt gracieux aux déploiements
+# ✅ --worker-tmp-dir /dev/shm : heartbeat sur RAM, pas de faux timeouts disque
+CMD ["sh", "-c", "exec gunicorn server:app --bind 0.0.0.0:${PORT:-10000} --worker-class gthread --workers 1 --threads 8 --timeout 300 --graceful-timeout 60 --keep-alive 5 --worker-tmp-dir /dev/shm --log-level info"]
