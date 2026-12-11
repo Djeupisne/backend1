@@ -2119,10 +2119,40 @@ def _build_zip_job_robust(job_id, candidats, poste_filter):
                 }).eq('job_id', job_id).execute()
                 gc.collect()
 
-        # Upload du ZIP final dans Supabase Storage
+        # ✅ BLOC A2 : si le dossier cible n'existe pas encore dans Storage, le creer (sinon upload 400)
+        try:
+            listing = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('zip_exports')
+            if listing is None:
+                supabase.storage.from_(SUPABASE_STORAGE_BUCKET).create_bucket('zip_exports', {'public': False})
+        except Exception:
+            pass  # dossier inexistant -> on tentera la creation via l'upload avec x-upsert
+
+        # Upload du ZIP final dans Supabase Storage (avec retry + upsert)
         zip_filename = f"zip_exports/{job_id}.zip"
-        with open(tmp_path, 'rb') as f:
-            supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(zip_filename, f, {"upsert": "true"})
+        last_upload_err = None
+        for attempt in range(3):
+            try:
+                with open(tmp_path, 'rb') as f:
+                    supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(zip_filename, f, {"upsert": "true"})
+                last_upload_err = None
+                break
+            except Exception as ue:
+                last_upload_err = ue
+                logger.warning(f"ZIP upload tentative {attempt+1}/3 echouee pour {job_id}: {ue}")
+                time.sleep(2 * (attempt + 1))
+        if last_upload_err is not None:
+            raise RuntimeError(f"Echec upload ZIP vers Supabase Storage apres 3 tentatives: {last_upload_err}")
+
+        # ✅ BLOC A2 : verifier que l'objet est reellement present avant de marquer 'done'
+        try:
+            check = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).info(zip_filename)
+            if not check:
+                raise RuntimeError("Objet ZIP absent de Storage apres upload")
+        except Exception as ie:
+            logger.warning(f"ZIP info() indisponible ({ie}), verification par list()")
+            files = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).list('zip_exports')
+            if not any(getattr(x, 'name', x.get('name') if isinstance(x, dict) else None) == f"{job_id}.zip" for x in (files or [])):
+                raise RuntimeError("Verification finale: ZIP introuvable dans Storage")
 
         # Marquer comme terminé
         supabase.table('zip_jobs').update({
