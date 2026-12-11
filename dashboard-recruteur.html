@@ -923,16 +923,35 @@ async function downloadAllDossiers(){
                     document.getElementById('floating-progress-title').textContent='ZIP prêt !';
                     document.getElementById('floating-progress-detail').textContent='Téléchargement automatique en cours…';
 
-                    // ✅ CORRECTION CRITIQUE : passer le JWT en query string (?token=...)
-                    // car window.location.href ne peut pas envoyer de header Authorization
-                    setTimeout(function(){
-                        var downloadUrl = API+'/recruteur/dossiers/zip/download/'+zipJobId+'?token='+encodeURIComponent(jwtToken);
-                        window.location.href = downloadUrl;
-                        showToast('Téléchargement ZIP lancé','success');
-                        setTimeout(function(){
+                    // ✅ CORRECTION : telechargement via fetch + blob au lieu de window.location.href.
+                    // window.location ne permet pas d'envoyer le header Authorization et, en cas de
+                    // reponse 401/JSON d'erreur, le navigateur affichait une page vide sans telecharger
+                    // le ZIP. Avec fetch on garde les headers d'auth, on detecte les erreurs proprement,
+                    // et on declenche le telechargement reellement (ancre <a download>).
+                    setTimeout(async function(){
+                        try {
+                            var dlHeaders = authH();
+                            delete dlHeaders['Content-Type'];
+                            var dlRes = await fetch(API+'/recruteur/dossiers/zip/download/'+zipJobId+'?token='+encodeURIComponent(jwtToken), {headers: dlHeaders});
+                            if(!dlRes.ok){
+                                var errBody = await dlRes.json().catch(function(){return{};});
+                                throw new Error(errBody.error||('HTTP '+dlRes.status));
+                            }
+                            var blob = await dlRes.blob();
+                            var objUrl = URL.createObjectURL(blob);
+                            var a = document.createElement('a');
+                            a.href = objUrl;
+                            a.download = 'Dossiers_Candidats' + (v ? '_' + v.replace(/[^A-Za-z0-9_-]+/g,'_') : '') + '.zip';
+                            document.body.appendChild(a);
+                            a.click();
+                            setTimeout(function(){ URL.revokeObjectURL(objUrl); document.body.removeChild(a); }, 5000);
+                            showToast('ZIP téléchargé ('+Math.round(blob.size/1024)+' Ko)','success');
+                        } catch(dlErr) {
+                            showToast('Erreur téléchargement ZIP: '+dlErr.message,'error');
+                        } finally {
                             fp.classList.remove('active');
                             hideLoading();
-                        },3000);
+                        }
                     },800);
                 }
                 else if(d.status==='error'){
