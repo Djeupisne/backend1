@@ -245,8 +245,8 @@ def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
         'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
-        'version': 'v14.7-zip-exports',
-        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_watchdog': True, 'zip_debug_route': True, 'version': 'v14.7-zip-exports'}
+        'version': 'v14.8-multipart',
+        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'version': 'v14.8-multipart'}
     }), 200
 
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
@@ -260,6 +260,8 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "candidatures")
 # ✅ v14.7 : bucket DÉDIÉ aux ZIP (sans restriction MIME documents)
 SUPABASE_ZIP_BUCKET = os.getenv("SUPABASE_ZIP_BUCKET", "zip-exports")
+# ✅ v14.8 : taille max d'un objet uploadé (plan Free Supabase = 50 Mo) -> on coupe à 40 Mo
+ZIP_CHUNK_BYTES = int(os.getenv("ZIP_CHUNK_MB", "40")) * 1024 * 1024
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
 
 app.config['SMTP_HOST'] = os.getenv('SMTP_HOST', 'smtp.gmail.com')
@@ -298,7 +300,6 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
         logger.error(f"Upload error: {e}")
         return None
 
-# ✅ v14.7 : crée le bucket ZIP dédié s'il n'existe pas (clé service_role)
 def _ensure_zip_bucket():
     if not supabase: return False
     try:
@@ -1186,7 +1187,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v14.7-zip-exports', 'moteur': 'IA_100%', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'IA_100%', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v14.8-multipart', 'moteur': 'IA_100%', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'IA_100%', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
@@ -2006,7 +2007,7 @@ def export_candidates(fmt):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ v14.7 — ZIP : bucket dédié + mémoire-safe + watchdog + debug
+# ✅ v14.8 — ZIP : bucket dédié + multipart ≤40Mo + mémoire-safe + watchdog
 # =====================================================================
 ZIP_GC_EVERY = 5
 ZIP_STALE_SECONDS = 180
@@ -2024,8 +2025,25 @@ def _zip_heartbeat(job_id, progress=None, status=None, extra=None):
     except Exception as e:
         logger.warning(f"ZIP heartbeat {job_id} echoue (non bloquant): {e}")
 
+def _storage_upload_retry(bucket, name, payload, attempts=3):
+    last = None
+    for a in range(attempts):
+        try:
+            if hasattr(payload, 'seek'): payload.seek(0)
+            try:
+                resp = supabase.storage.from_(bucket).upload(name, payload, {"content-type": "application/zip", "upsert": "true"})
+            except TypeError:
+                if hasattr(payload, 'seek'): payload.seek(0)
+                resp = supabase.storage.from_(bucket).upload(name, payload, {"content-type": "application/zip", "upsert": True})
+            if isinstance(resp, dict) and resp.get('error'): raise RuntimeError(resp['error'])
+            return True
+        except Exception as e:
+            last = e
+            logger.warning(f"ZIP upload {name} tentative {a+1}/{attempts} echouee: {e}")
+            time.sleep(2 * (a + 1))
+    raise RuntimeError(f"Echec upload {name} apres {attempts} tentatives: {last}")
+
 def _build_zip_job_robust(job_id, candidats, poste_filter):
-    """Génère le ZIP (mémoire-safe) et l'uploade dans le bucket DÉDIÉ zip-exports."""
     tmp_path = None
     total = len(candidats)
     logger.info(f"📦 ZIP {job_id}: démarrage ({total} candidats, poste='{poste_filter or 'tous'}')")
@@ -2036,88 +2054,68 @@ def _build_zip_job_robust(job_id, candidats, poste_filter):
             supabase.storage.from_(zip_bucket).list('', {"limit": 1})
         except Exception:
             _ensure_zip_bucket()
-            try:
-                supabase.storage.from_(zip_bucket).list('', {"limit": 1})
-            except Exception as be2:
-                raise RuntimeError(f"Bucket ZIP '{zip_bucket}' inaccessible: {be2}")
+            supabase.storage.from_(zip_bucket).list('', {"limit": 1})
         tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
         tmp_path = tmp_file.name; tmp_file.close()
         files_added = 0; files_missing = 0
         with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             for idx, c in enumerate(candidats):
-                cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_').replace('/', '_').replace('\\', '_')
-                dossier = str(c.get('numero_dossier', 'SansNumero')).replace('/', '_').replace('\\', '_')
+                cand_name = f"{c.get('nom','Inconnu')}_{c.get('prenom','')}".strip().replace(' ','_').replace('/','_').replace('\\','_')
+                dossier = str(c.get('numero_dossier','SansNumero')).replace('/','_').replace('\\','_')
                 folder = f"{dossier}_{cand_name}"
                 pieces = [('CV', c.get('cv_filename')), ('Lettre', c.get('lettre_filename'))]
                 atts = c.get('attestation_filenames_parsed', [])
                 if isinstance(atts, str):
                     try: atts = json.loads(atts)
                     except Exception: atts = []
-                for att in (atts or []):
-                    pieces.append(('Certificat', att))
+                for att in (atts or []): pieces.append(('Certificat', att))
                 for label, blob in pieces:
                     if not blob: continue
                     data = None
                     try:
                         data = download_file_from_supabase_robust(blob)
-                        if data:
-                            zf.writestr(f"{folder}/{label}_{blob}", data)
-                            files_added += 1
-                        else:
-                            files_missing += 1
+                        if data: zf.writestr(f"{folder}/{label}_{blob}", data); files_added += 1
+                        else: files_missing += 1
                     except Exception as e:
-                        files_missing += 1
-                        logger.warning(f"ZIP {job_id}: {label} manquant pour {folder}: {e}")
+                        files_missing += 1; logger.warning(f"ZIP {job_id}: {label} manquant {folder}: {e}")
                     finally:
                         if data is not None: del data
                         gc.collect()
-                _zip_heartbeat(job_id, progress=idx + 1)
-                if (idx + 1) % ZIP_GC_EVERY == 0: gc.collect()
-                logger.info(f"📦 ZIP {job_id}: candidat {idx + 1}/{total} traité ({folder})")
+                _zip_heartbeat(job_id, progress=idx+1)
+                if (idx+1) % ZIP_GC_EVERY == 0: gc.collect()
+                logger.info(f"📦 ZIP {job_id}: candidat {idx+1}/{total} traité ({folder})")
         zip_size = os.path.getsize(tmp_path)
         logger.info(f"📦 ZIP {job_id}: archive construite — {files_added} fichier(s), {files_missing} manquant(s), {zip_size/(1024*1024):.2f} Mo")
-        zip_filename = f"{job_id}.zip"
-        last_upload_err = None
-        for attempt in range(3):
-            try:
-                _zip_heartbeat(job_id)
-                with open(tmp_path, 'rb') as f:
-                    try:
-                        resp = supabase.storage.from_(zip_bucket).upload(zip_filename, f, {"content-type": "application/zip", "upsert": "true"})
-                    except TypeError:
-                        f.seek(0)
-                        resp = supabase.storage.from_(zip_bucket).upload(zip_filename, f, {"content-type": "application/zip", "upsert": True})
-                if isinstance(resp, dict) and resp.get('error'):
-                    raise RuntimeError(f"Storage a renvoyé une erreur: {resp['error']}")
-                logger.info(f"✅ ZIP {job_id}: upload réussi vers {zip_bucket}/{zip_filename} (tentative {attempt + 1})")
-                last_upload_err = None
-                break
-            except Exception as ue:
-                last_upload_err = ue
-                logger.warning(f"ZIP upload tentative {attempt + 1}/3 echouee pour {job_id}: {ue}")
-                time.sleep(2 * (attempt + 1))
-        if last_upload_err is not None:
-            raise RuntimeError(f"Echec upload ZIP vers Supabase Storage apres 3 tentatives: {last_upload_err}")
-        try:
-            check = supabase.storage.from_(zip_bucket).info(zip_filename)
-            if not check: raise RuntimeError("Objet ZIP absent de Storage apres upload")
-        except Exception as ie:
-            logger.warning(f"ZIP {job_id}: info() indisponible ({ie}), verification par list()")
-            try:
-                files = supabase.storage.from_(zip_bucket).list('', {"limit": 1000})
-                names = [(x.get('name') if isinstance(x, dict) else getattr(x, 'name', None)) for x in (files or [])]
-                if zip_filename not in names: raise RuntimeError("Verification finale: ZIP introuvable dans Storage")
-            except RuntimeError:
-                raise
-            except Exception as le:
-                logger.warning(f"ZIP {job_id}: list() echoue aussi ({le}) — upload deja confirme, on continue")
-        supabase.table('zip_jobs').update({'status': 'done', 'storage_path': zip_filename, 'progress': total, 'error_message': None, 'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}).eq('job_id', job_id).execute()
-        logger.info(f"✅ ZIP {job_id}: TERMINÉ et prêt au téléchargement ({zip_bucket}/{zip_filename})")
+
+        # ✅ v14.8 : découpage automatique si > limite d'upload (plan Free = 50 Mo)
+        if zip_size <= ZIP_CHUNK_BYTES:
+            with open(tmp_path, 'rb') as f:
+                _storage_upload_retry(zip_bucket, f"{job_id}.zip", f)
+            storage_path = f"{job_id}.zip"
+            logger.info(f"✅ ZIP {job_id}: upload simple réussi ({zip_bucket}/{storage_path})")
+        else:
+            parts = []
+            with open(tmp_path, 'rb') as f:
+                i = 0
+                while True:
+                    block = f.read(ZIP_CHUNK_BYTES)
+                    if not block: break
+                    name = f"{job_id}.zip.part{i}"
+                    _storage_upload_retry(zip_bucket, name, block)
+                    parts.append(name)
+                    logger.info(f"✅ ZIP {job_id}: partie {i} uploadée ({len(block)/(1024*1024):.1f} Mo)")
+                    i += 1
+                    del block; gc.collect()
+            storage_path = json.dumps(parts)
+            logger.info(f"✅ ZIP {job_id}: upload multipart réussi ({len(parts)} parties)")
+
+        supabase.table('zip_jobs').update({'status':'done','storage_path':storage_path,'progress':total,'error_message':None,'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}).eq('job_id',job_id).execute()
+        logger.info(f"✅ ZIP {job_id}: TERMINÉ et prêt au téléchargement")
     except Exception as e:
         logger.error(f"❌ Erreur generation ZIP job {job_id}: {e}")
         traceback.print_exc()
         try:
-            supabase.table('zip_jobs').update({'status': 'error', 'error_message': str(e)[:500], 'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}).eq('job_id', job_id).execute()
+            supabase.table('zip_jobs').update({'status':'error','error_message':str(e)[:500],'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}).eq('job_id',job_id).execute()
         except Exception: pass
     finally:
         if tmp_path and os.path.exists(tmp_path):
@@ -2126,7 +2124,6 @@ def _build_zip_job_robust(job_id, candidats, poste_filter):
         gc.collect()
 
 def resume_orphaned_zip_jobs():
-    """Reprend les jobs ZIP interrompus (running OU pending) via le snapshot."""
     if not supabase: return
     try:
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -2229,43 +2226,44 @@ def download_zip_dossiers(job_id):
             return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
         storage_path = job.get('storage_path')
         if not storage_path: return jsonify({'error': 'Chemin de stockage introuvable'}), 404
+        parts = None
+        try:
+            parsed = json.loads(storage_path)
+            if isinstance(parsed, list) and parsed: parts = parsed
+        except Exception: parts = None
         poste_filter = request.args.get('poste', '')
         base = "Dossiers_Candidats"
         if poste_filter: base += "_" + re.sub(r"[^A-Za-z0-9_-]+", "_", poste_filter)
         download_name = base + ".zip"
-        zip_bytes = None
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.zip'); tmp_path = tmp.name; tmp.close()
         try:
-            zip_bytes = supabase.storage.from_(SUPABASE_ZIP_BUCKET).download(storage_path)
+            with open(tmp_path, 'wb') as out:
+                if parts:
+                    for p in parts:
+                        data = supabase.storage.from_(SUPABASE_ZIP_BUCKET).download(p)
+                        out.write(data); del data; gc.collect()
+                else:
+                    data = supabase.storage.from_(SUPABASE_ZIP_BUCKET).download(storage_path)
+                    out.write(data); del data; gc.collect()
         except Exception as e_dl:
-            logger.warning(f"ZIP download: echec du telechargement Storage ({e_dl}), tentative via URL signee")
-        if zip_bytes:
-            tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+            try: os.remove(tmp_path)
+            except Exception: pass
+            if parts:
+                return jsonify({'error': f'Impossible de recuperer les parties du ZIP: {e_dl}'}), 500
             try:
-                tmp.write(zip_bytes); tmp.close()
-            except Exception:
-                tmp.close(); raise
-            finally:
-                del zip_bytes
-            resp = send_file(tmp.name, mimetype='application/zip', as_attachment=True, download_name=download_name, conditional=True)
-            @resp.call_on_close
-            def _cleanup_zip_tmp(p=tmp.name):
-                try: os.remove(p)
-                except Exception: pass
-            logger.info(f"✅ ZIP {job_id}: servi au navigateur ({download_name})")
-            return resp
-        try:
-            signed_url_resp = supabase.storage.from_(SUPABASE_ZIP_BUCKET).create_signed_url(storage_path, 300)
-            signed_url = None
-            if isinstance(signed_url_resp, dict):
-                signed_url = (signed_url_resp.get('signedURL') or signed_url_resp.get('signedUrl') or signed_url_resp.get('Signed URL') or signed_url_resp.get('url') or (signed_url_resp.get('data') or {}).get('signedURL'))
-            if signed_url:
-                resp = make_response(redirect(signed_url, code=302))
-                resp.headers['Cache-Control'] = 'no-store'
-                return resp
+                s = supabase.storage.from_(SUPABASE_ZIP_BUCKET).create_signed_url(storage_path, 300)
+                url = (s.get('signedURL') or s.get('signedUrl') or s.get('Signed URL') or s.get('url') or (s.get('data') or {}).get('signedURL')) if isinstance(s, dict) else None
+                if url:
+                    resp = make_response(redirect(url, code=302)); resp.headers['Cache-Control']='no-store'; return resp
+            except Exception: pass
             return jsonify({'error': 'Impossible de recuperer le ZIP depuis le stockage'}), 500
-        except Exception as e_url:
-            logger.error(f"ZIP download: URL signee indisponible egalement ({e_url})")
-            return jsonify({'error': 'Impossible de recuperer le ZIP depuis le stockage'}), 500
+        resp = send_file(tmp_path, mimetype='application/zip', as_attachment=True, download_name=download_name, conditional=True)
+        @resp.call_on_close
+        def _cleanup(p=tmp_path):
+            try: os.remove(p)
+            except Exception: pass
+        logger.info(f"✅ ZIP {job_id}: servi au navigateur ({download_name}, {'multipart' if parts else 'simple'})")
+        return resp
     except Exception as e:
         logger.error(f"Erreur download_zip_dossiers: {e}")
         return jsonify({'error': str(e)}), 500
@@ -2279,8 +2277,14 @@ def debug_zip_job(job_id):
         job = r.data[0] if r.data else None
         storage_info = None
         if job and job.get('storage_path'):
-            try: storage_info = supabase.storage.from_(SUPABASE_ZIP_BUCKET).info(job['storage_path'])
-            except Exception as e: storage_info = {'error': str(e)}
+            sp = job['storage_path']
+            try:
+                parsed = json.loads(sp)
+                if isinstance(parsed, list): sp = parsed[0] if parsed else None
+            except Exception: pass
+            if sp:
+                try: storage_info = supabase.storage.from_(SUPABASE_ZIP_BUCKET).info(sp)
+                except Exception as e: storage_info = {'error': str(e)}
         try:
             files = supabase.storage.from_(SUPABASE_ZIP_BUCKET).list('', {"limit": 50})
             storage_list = [{'name': (x.get('name') if isinstance(x, dict) else getattr(x, 'name', None))} for x in (files or [])]
