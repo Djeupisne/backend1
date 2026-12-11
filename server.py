@@ -86,7 +86,6 @@ except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"❌ Erreur import OpenAI: {e}")
 
-# ✅ NOUVEAU : Google Gemini
 try:
     from google import genai
     from google.genai import types
@@ -104,13 +103,9 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
-# 🔐 CLÉ API POUR SÉCURISER L'ENDPOINT /api/candidats/postuler
 CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
-# ✅ NOUVEAU : CLÉ API DE LECTURE POUR CDOTCHAD (tableau de bord miroir)
 CDOTCHAD_READ_API_KEY = os.getenv("CDOTCHAD_READ_API_KEY", "cle-lecture-cdotchad-2026")
-# ✅ URL publique du backend (pour le keep-alive interne)
 BACKEND_URL = os.getenv("BACKEND_URL", "https://backend1-1-lwnw.onrender.com")
-# ✅ NOUVEAU : Clé API Google Gemini (gratuite, sans carte bancaire)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
@@ -129,29 +124,12 @@ IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 
 # =====================================================================
-# ✅ CONFIGURATION MULTI-PROVIDER (v14.5 - Gemini + OpenRouter + API cdotchad)
+# CONFIGURATION MULTI-PROVIDER
 # =====================================================================
-GEMINI_MODELS = [
-    {
-        "name": "Gemini 3.5 Flash",
-        "model": "gemini-3.5-flash",
-        "priority": 1,
-        "supports_reasoning": False,
-    },
-]
+GEMINI_MODELS = [{"name": "Gemini 3.5 Flash", "model": "gemini-3.5-flash", "priority": 1, "supports_reasoning": False}]
 OPENROUTER_MODELS = [
-    {
-        "name": "Nemotron 3 Ultra",
-        "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
-        "priority": 10,
-        "supports_reasoning": False,
-    },
-    {
-        "name": "OpenRouter Free Router",
-        "model": os.getenv("IA_MODEL_3", "openrouter/free"),
-        "priority": 11,
-        "supports_reasoning": False,
-    },
+    {"name": "Nemotron 3 Ultra", "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"), "priority": 10, "supports_reasoning": False},
+    {"name": "OpenRouter Free Router", "model": os.getenv("IA_MODEL_3", "openrouter/free"), "priority": 11, "supports_reasoning": False},
 ]
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "5"))
@@ -161,95 +139,43 @@ def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
     
-    # === TIER 1 : Google Gemini (gratuit, stable, rapide) ===
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
-            resp = client.models.generate_content(
-                model="gemini-3.5-flash",
-                contents="Test"
-            )
+            resp = client.models.generate_content(model="gemini-3.5-flash", contents="Test")
             if resp and resp.text:
-                ACTIVE_MODELS.append({
-                    "client": client,
-                    "model": "gemini-3.5-flash",
-                    "name": "Gemini 3.5 Flash",
-                    "provider": "Google",
-                    "base_url": "google",
-                    "priority": 1,
-                    "supports_reasoning": False,
-                    "is_gemini": True
-                })
+                ACTIVE_MODELS.append({"client": client, "model": "gemini-3.5-flash", "name": "Gemini 3.5 Flash", "provider": "Google", "base_url": "google", "priority": 1, "supports_reasoning": False, "is_gemini": True})
                 logger.info(f"✅ Gemini 3.5 Flash initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ Gemini indisponible: {e}")
-    
-    # === TIER 2 : OpenRouter (fallback) ===
+
     if OPENROUTER_API_KEY:
         for model_config in OPENROUTER_MODELS:
             try:
                 client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=30)
-                test_response = client.chat.completions.create(
-                    model=model_config["model"],
-                    messages=[{"role": "user", "content": "Test"}],
-                    max_tokens=5,
-                    temperature=0
-                )
+                test_response = client.chat.completions.create(model=model_config["model"], messages=[{"role": "user", "content": "Test"}], max_tokens=5, temperature=0)
                 if test_response and test_response.choices:
-                    ACTIVE_MODELS.append({
-                        "client": client,
-                        "model": model_config["model"],
-                        "name": f"OpenRouter - {model_config['name']}",
-                        "provider": "OpenRouter",
-                        "base_url": OPENROUTER_BASE_URL,
-                        "priority": model_config.get("priority", 10),
-                        "supports_reasoning": model_config.get("supports_reasoning", False),
-                        "is_gemini": False
-                    })
+                    ACTIVE_MODELS.append({"client": client, "model": model_config["model"], "name": f"OpenRouter - {model_config['name']}", "provider": "OpenRouter", "base_url": OPENROUTER_BASE_URL, "priority": model_config.get("priority", 10), "supports_reasoning": model_config.get("supports_reasoning", False), "is_gemini": False})
                     logger.info(f"✅ OpenRouter - {model_config['name']} initialise avec succes")
             except Exception as e:
                 error_str = str(e)
                 if "429" in error_str or "rate limit" in error_str.lower():
                     client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=IA_MODEL_TIMEOUT)
-                    ACTIVE_MODELS.append({
-                        "client": client,
-                        "model": model_config["model"],
-                        "name": f"OpenRouter - {model_config['name']}",
-                        "provider": "OpenRouter",
-                        "base_url": OPENROUTER_BASE_URL,
-                        "priority": model_config.get("priority", 10),
-                        "supports_reasoning": model_config.get("supports_reasoning", False),
-                        "is_gemini": False
-                    })
+                    ACTIVE_MODELS.append({"client": client, "model": model_config["model"], "name": f"OpenRouter - {model_config['name']}", "provider": "OpenRouter", "base_url": OPENROUTER_BASE_URL, "priority": model_config.get("priority", 10), "supports_reasoning": model_config.get("supports_reasoning", False), "is_gemini": False})
                     logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
-    
-    # === TIER 3 : DeepSeek (si clé fournie) ===
+
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com", timeout=30)
-            test_response = client.chat.completions.create(
-                model=DEEPSEEK_MODEL,
-                messages=[{"role": "user", "content": "Test"}],
-                max_tokens=5,
-                temperature=0
-            )
+            test_response = client.chat.completions.create(model=DEEPSEEK_MODEL, messages=[{"role": "user", "content": "Test"}], max_tokens=5, temperature=0)
             if test_response and test_response.choices:
-                ACTIVE_MODELS.append({
-                    "client": client,
-                    "model": DEEPSEEK_MODEL,
-                    "name": "DeepSeek",
-                    "provider": "DeepSeek",
-                    "base_url": "https://api.deepseek.com",
-                    "priority": 99,
-                    "supports_reasoning": False,
-                    "is_gemini": False
-                })
+                ACTIVE_MODELS.append({"client": client, "model": DEEPSEEK_MODEL, "name": "DeepSeek", "provider": "DeepSeek", "base_url": "https://api.deepseek.com", "priority": 99, "supports_reasoning": False, "is_gemini": False})
                 logger.info(f"✅ DeepSeek initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
-    
+
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
@@ -268,7 +194,7 @@ def initialize_ia_clients():
 initialize_ia_clients()
 
 # =====================================================================
-# ✅ KEEP-ALIVE INTERNE (empêche la mise en veille Render Free)
+# KEEP-ALIVE INTERNE
 # =====================================================================
 def _keep_alive_loop():
     import requests as _rq
@@ -287,7 +213,6 @@ def _keep_alive_loop():
 
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
 
-# ✅ CONCURRENCE LIMITÉE pour éviter l'OOM
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
@@ -295,16 +220,12 @@ DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
 
-# ✅ SUPPRESSION : _ZIP_JOBS, _ZIP_JOBS_LOCK, _ZIP_JOBS_MAX_AGE_SECONDS, _ZIP_MAX_WORKERS
-# Ces variables en mémoire causaient les crashs lors du redémarrage worker
+# ✅ SUPPRIMÉ : _ZIP_JOBS, _ZIP_JOBS_LOCK, _ZIP_JOBS_MAX_AGE_SECONDS, _ZIP_MAX_WORKERS
 
 app = Flask(__name__)
 ALLOWED_ORIGINS = [
-    "https://recrutment.onrender.com",
-    "https://backend1-1-lwnw.onrender.com",
-    "https://backend1-fiq5.onrender.com",
-    "http://localhost:5000",
-    "http://localhost:3000"
+    "https://recrutment.onrender.com", "https://backend1-1-lwnw.onrender.com",
+    "https://backend1-fiq5.onrender.com", "http://localhost:5000", "http://localhost:3000"
 ]
 CORS(app, resources={
     r"/api/*": {
@@ -329,22 +250,9 @@ def after_request(response):
 def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
-        'status': 'ok',
-        'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
+        'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} IA model(s)',
         'version': 'v14.5-cdotchad-api',
-        'features': {
-            'ia_available': IA_ANALYSE_ACTIVE,
-            'ia_models': active_models,
-            'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe',
-            'keep_alive': True,
-            'resume_interrupted': True,
-            'score_consistency_enforced': True,
-            'scoring_max': 14,
-            'postes_actifs': POSTES_ACTIFS,
-            'postes_clotures': POSTES_CLOTURES,
-            'version': 'v14.5-cdotchad-api'
-        }
+        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': '100% IA avec Gemini principal + OpenRouter fallback + OCR mémoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'version': 'v14.5-cdotchad-api'}
     }), 200
 
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
@@ -370,7 +278,7 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 # =====================================================================
-# ✅ UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME (CORRIGÉ)
+# UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME
 # =====================================================================
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
@@ -383,19 +291,10 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
                 content_type = guessed
             else:
                 ext = blob_name.rsplit('.', 1)[-1].lower() if '.' in blob_name else ''
-                mime_map = {
-                    'pdf': 'application/pdf',
-                    'doc': 'application/msword',
-                    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    'txt': 'text/plain'
-                }
+                mime_map = {'pdf': 'application/pdf', 'doc': 'application/msword', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'txt': 'text/plain'}
                 content_type = mime_map.get(ext, 'application/octet-stream')
             logger.info(f"📤 Upload {blob_name} avec MIME: {content_type}")
-        supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
-            blob_name,
-            file_bytes,
-            {"content-type": content_type, "upsert": "false"}
-        )
+        supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(blob_name, file_bytes, {"content-type": content_type, "upsert": "false"})
         return blob_name
     except Exception as e:
         logger.error(f"Upload error: {e}")
@@ -407,8 +306,7 @@ def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BAS
             last_exception = None
             for attempt in range(max_retries):
                 try:
-                    result = func(*args, **kwargs)
-                    return result
+                    return func(*args, **kwargs)
                 except Exception as e:
                     last_exception = e
                     error_str = str(e).lower()
@@ -474,13 +372,7 @@ def send_email(to_email, subject, body):
     html_content = f"""<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;"><div style="max-width: 600px; margin: 0 auto; padding: 20px;">{body.replace(chr(10), '<br>')}</div></body></html>"""
     url = "https://api.brevo.com/v3/smtp/email"
     headers = {"api-key": brevo_api_key, "Content-Type": "application/json", "Accept": "application/json"}
-    payload = {
-        "sender": {"name": sender_name, "email": sender_email},
-        "to": [{"email": to_email, "name": to_email.split('@')[0]}],
-        "subject": subject,
-        "htmlContent": html_content,
-        "textContent": body
-    }
+    payload = {"sender": {"name": sender_name, "email": sender_email}, "to": [{"email": to_email, "name": to_email.split('@')[0]}], "subject": subject, "htmlContent": html_content, "textContent": body}
     try:
         response = requests.post(url, json=payload, headers=headers, timeout=30)
         return response.status_code == 201
@@ -491,14 +383,12 @@ def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode()).hexdigest()
 
 def normalize_spaces(text):
-    if not text:
-        return ""
+    if not text: return ""
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
 
 def normalize_unicode(text):
-    if not text:
-        return ""
+    if not text: return ""
     text = unicodedata.normalize('NFC', text)
     text = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', text)
     text = re.sub(r'[\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000]', ' ', text)
@@ -509,7 +399,7 @@ MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
 
 # =====================================================================
-# ✅ EXTRACTION DE TEXTE MÉMOIRE-SAFE (Anti-OOM)
+# EXTRACTION DE TEXTE MÉMOIRE-SAFE
 # =====================================================================
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
@@ -551,12 +441,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 img = None
                 images = None
                 try:
-                    images = convert_from_bytes(
-                        file_bytes,
-                        dpi=100,
-                        first_page=i + 1,
-                        last_page=i + 1
-                    )
+                    images = convert_from_bytes(file_bytes, dpi=100, first_page=i + 1, last_page=i + 1)
                     if not images:
                         continue
                     img = images[0]
@@ -573,15 +458,11 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                     continue
                 finally:
                     try:
-                        if images is not None:
-                            del images
-                    except Exception:
-                        pass
+                        if images is not None: del images
+                    except Exception: pass
                     try:
-                        if img is not None:
-                            del img
-                    except Exception:
-                        pass
+                        if img is not None: del img
+                    except Exception: pass
                     gc.collect()
             if ocr_text.strip() and len(ocr_text.strip()) > 50:
                 logger.info(f"✅ OCR réussi pour {filename}: {len(ocr_text.strip())} caracteres")
@@ -613,29 +494,23 @@ def extract_text_from_pdf_robust(file_bytes, filename):
     return text.strip() if text.strip() else ""
 
 def extract_text_from_docx_robust(file_bytes):
-    if not DOCX_AVAILABLE:
-        return ""
+    if not DOCX_AVAILABLE: return ""
     try:
         doc = Document(io.BytesIO(file_bytes))
         parts = []
         for para in doc.paragraphs:
             t = normalize_spaces(para.text)
-            if t:
-                parts.append(t)
+            if t: parts.append(t)
         for table in doc.tables:
             for row in table.rows:
                 cells = []
                 for cell in row.cells:
                     ct = normalize_spaces(cell.text)
-                    if ct:
-                        cells.append(ct)
-                if cells:
-                    parts.append(" | ".join(cells))
+                    if ct: cells.append(ct)
+                if cells: parts.append(" | ".join(cells))
         result = "\n".join(parts).strip()
-        if len(result) > MAX_TEXT_SIZE:
-            result = result[:MAX_TEXT_SIZE]
-        if len(result) > 50:
-            return normalize_unicode(result)
+        if len(result) > MAX_TEXT_SIZE: result = result[:MAX_TEXT_SIZE]
+        if len(result) > 50: return normalize_unicode(result)
     except Exception as e:
         logger.warning(f"DOCX extraction avec python-docx echouee: {e}")
         try:
@@ -645,27 +520,20 @@ def extract_text_from_docx_robust(file_bytes):
                 if i + 1 < len(file_bytes):
                     try:
                         char = struct.unpack('<H', file_bytes[i:i+2])[0]
-                        if 32 <= char <= 126 or char in [10, 13]:
-                            text += chr(char)
-                        else:
-                            text += ' '
-                    except:
-                        text += ' '
+                        if 32 <= char <= 126 or char in [10, 13]: text += chr(char)
+                        else: text += ' '
+                    except: text += ' '
             text = re.sub(r'\s+', ' ', text).strip()
-            if len(text) > 50:
-                return normalize_unicode(text[:MAX_TEXT_SIZE])
-        except:
-            pass
+            if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
+        except: pass
         try:
             for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
                 try:
                     text = file_bytes.decode(encoding, errors='ignore')
                     text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
                     text = re.sub(r'\s+', ' ', text).strip()
-                    if len(text) > 50:
-                        return normalize_unicode(text[:MAX_TEXT_SIZE])
-                except:
-                    continue
+                    if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
+                except: continue
         except Exception as e:
             logger.warning(f"Extraction brute echouee: {e}")
     return ""
@@ -676,35 +544,24 @@ def extract_text_from_txt(file_bytes):
             detected = chardet.detect(file_bytes[:10000])
             encoding = detected['encoding'] or 'utf-8'
             text = file_bytes.decode(encoding, errors='ignore')
-            if len(text) > MAX_TEXT_SIZE:
-                text = text[:MAX_TEXT_SIZE]
+            if len(text) > MAX_TEXT_SIZE: text = text[:MAX_TEXT_SIZE]
             return normalize_unicode(normalize_spaces(text))
-        except Exception:
-            pass
+        except Exception: pass
     for enc in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1', 'utf-16']:
         try:
             text = file_bytes.decode(enc, errors='ignore').strip()
-            if len(text) > MAX_TEXT_SIZE:
-                text = text[:MAX_TEXT_SIZE]
+            if len(text) > MAX_TEXT_SIZE: text = text[:MAX_TEXT_SIZE]
             return normalize_unicode(normalize_spaces(text))
-        except (UnicodeDecodeError, UnicodeError):
-            continue
+        except (UnicodeDecodeError, UnicodeError): continue
     return ""
 
 def extract_text_robust_from_bytes(file_bytes, filename):
-    if not file_bytes:
-        return ""
+    if not file_bytes: return ""
     ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
     text = ""
-    if ext == 'pdf':
-        text = extract_text_from_pdf_robust(file_bytes, filename)
-        logger.info(f"Extraction PDF {filename}: {len(text)} caracteres")
-    elif ext in ('doc', 'docx'):
-        text = extract_text_from_docx_robust(file_bytes)
-        logger.info(f"Extraction DOC/DOCX {filename}: {len(text)} caracteres")
-    elif ext == 'txt':
-        text = extract_text_from_txt(file_bytes)
-        logger.info(f"Extraction TXT {filename}: {len(text)} caracteres")
+    if ext == 'pdf': text = extract_text_from_pdf_robust(file_bytes, filename)
+    elif ext in ('doc', 'docx'): text = extract_text_from_docx_robust(file_bytes)
+    elif ext == 'txt': text = extract_text_from_txt(file_bytes)
     return text.strip() if text.strip() else ""
 
 def init_recruteur():
@@ -712,11 +569,7 @@ def init_recruteur():
         if supabase:
             response = supabase.table('recruteurs').select('*').eq('email', 'sougnabeoualoumibank@gmail.com').execute()
             if not response.data:
-                supabase.table('recruteurs').insert({
-                    "email": "sougnabeoualoumibank@gmail.com",
-                    "password": hash_pwd("AdminLaurent123"),
-                    "nom": "Responsable RH"
-                }).execute()
+                supabase.table('recruteurs').insert({"email": "sougnabeoualoumibank@gmail.com", "password": hash_pwd("AdminLaurent123"), "nom": "Responsable RH"}).execute()
     except Exception as e:
         logger.warning(f"Erreur initialisation recruteur : {e}")
 
@@ -726,399 +579,77 @@ init_recruteur()
 # LISTE DES POSTES (FILET DE SÉCURITÉ)
 # =====================================================================
 POSTES = [
-    "Chef de Division Local Corporate",
-    "Chef de Division MRC (Multinationale et Regionale Corporate)",
-    "Chargé de Trade Finance",
-    "Data Analyst Finance",
-    "Responsable Administration de Credit",
-    "Analyste Credit CCB",
-    "Archiviste (Administration Credit)",
-    "Senior Finance Officer",
-    "Market Risk Officer",
-    "IT Reseau & Infrastructure",
-    "Auditeur interne",
-    "Chef service controle des engagements",
-    "Chef service IT (maintenance/support)",
-    "Chef service finance",
-    "Chef service risques de marche",
-    "Chef service reporting reglementaire",
-    "Chef de Section Compensation",
-    "Charge(e) d'Administration de Credit"
+    "Chef de Division Local Corporate", "Chef de Division MRC (Multinationale et Regionale Corporate)",
+    "Chargé de Trade Finance", "Data Analyst Finance", "Responsable Administration de Credit",
+    "Analyste Credit CCB", "Archiviste (Administration Credit)", "Senior Finance Officer",
+    "Market Risk Officer", "IT Reseau & Infrastructure", "Auditeur interne",
+    "Chef service controle des engagements", "Chef service IT (maintenance/support)",
+    "Chef service finance", "Chef service risques de marche", "Chef service reporting reglementaire",
+    "Chef de Section Compensation", "Charge(e) d'Administration de Credit"
 ]
-POSTES_ACTIFS = [
-    "Chef de Division MRC (Multinationale et Regionale Corporate)",
-    "Chargé de Trade Finance"
-]
+POSTES_ACTIFS = ["Chef de Division MRC (Multinationale et Regionale Corporate)", "Chargé de Trade Finance"]
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
 
 # =====================================================================
-# GRILLES D'EVALUATION (FILET DE SÉCURITÉ)
+# GRILLES D'EVALUATION
 # =====================================================================
 GRILLE = {
     "Chef de Division Local Corporate": {
-        "eliminatoire": [
-            "Aucune experience dans le secteur bancaire ou financier reglemente",
-            "Niveau de diplome inferieur a Bac +4 (Master ou equivalent requis)",
-            "Moins de 5 ans d'experience professionnelle, dont une partie significative en banque",
-            "Aucune experience en gestion d'un portefeuille de clients SME (PME)/local corporate ou d'entreprises",
-            "Aucune experience manageriale : ni encadrement d'equipe, ni pilotage d'une activite commerciale",
-            "Aucune exposition a la gestion du risque de credit ou au suivi de la qualite d'un portefeuille (NPL, provisions)"
-        ],
-        "a_verifier": [
-            "A pilote une activite Local Corporate/SME (PME) avec des objectifs chiffres (revenus, volumes, marges)",
-            "A gere un portefeuille de clients Local Corporate/SME (PME) et demontre sa capacite a le developper",
-            "A encadre et evalue une equipe commerciale ou bancaire",
-            "A assure le suivi de la qualite du portefeuille de credit (NPL, CIR, provisions) et rendu compte a la direction",
-            "A developpe des ventes croisees (cross-selling) ou des partenariats interdépartementaux",
-            "A produit ou supervise des rapports de performance commerciale et financiere",
-            "A une exposition a la reglementation bancaire locale (COBAC, BEAC) ou internationale"
-        ],
-        "signaux_forts": [
-            "Pilotage d'une division ou d'une ligne Local Corporate/SME (PME) avec atteinte des objectifs de revenus et de portefeuille",
-            "Gestion active du ratio NPL (creances douteuses) et du ratio cout/revenu (CIR) - resultats chiffres mentionnes",
-            "Experience averee en cross-selling avec des equipes TSG, Trade Finance ou Cash Management",
-            "Developpement reel du portefeuille Local Corporate : acquisition de clients, fidelisation, nombre de produits par client",
-            "Leadership demontre : constitution d'equipe, developpement des collaborateurs, vivier de talents",
-            "Certification Ecobank / Moody's ou ITB (Institut Technique de Banque) ou equivalent",
-            "Connaissance du marche Local Corporate/SME (PME) tchadien ou de la zone CEMAC/UEMOA",
-            "Exposition aux plateformes numeriques bancaires (OMNI, Cash Management ou equivalent)",
-            "Resultats commerciaux quantifies et verifiables dans son CV (chiffres d'affaires, taux de croissance, NPS)"
-        ],
-        "points_attention": [
-            "Parcours exclusivement back-office ou risques sans experience commerciale Local Corporate/SME (PME)",
-            "Profil techniquement solide (credit, analyse) mais sans experience manageriale ni pilotage de P&L",
-            "Experiences tres courtes (moins de 2 ans par poste) sans progression hierarchique visible",
-            "CV sans resultats chiffres (missions decrites en responsabilites sans livrables ni indicateurs atteints)",
-            "Mobilite geographique ou sectorielle excessive sans ancrage dans le secteur bancaire Local Corporate",
-            "Trous inexpliques dans le parcours ou incoherences entre les postes declares"
-        ],
-        "scores_max": {
-            "experience_corporate": 3,
-            "management": 3,
-            "risque_credit": 2,
-            "cross_selling": 2,
-            "coherence_parcours": 2,
-            "qualite_cv": 1,
-            "certification": 1
-        },
-        "regles_metier": [
-            "Chef d'agence / Directeur d'agence : valide automatiquement le management, le portefeuille commercial et le risque de credit (NPL/provisions).",
-            "Gestionnaire de portefeuille / Relationship Manager SME/Corporate : valide automatiquement l'exposition au risque de credit et la gestion des impayes.",
-            "Bac+3 compensable par 10+ annees d'experience averee en SME/Local Corporate."
-        ],
-        "seuils": {"prioritaire": 11, "potentiel": 7},
-        "score_max_total": 14,
+        "eliminatoire": ["Aucune experience dans le secteur bancaire ou financier reglemente", "Niveau de diplome inferieur a Bac +4 (Master ou equivalent requis)", "Moins de 5 ans d'experience professionnelle, dont une partie significative en banque", "Aucune experience en gestion d'un portefeuille de clients SME (PME)/local corporate ou d'entreprises", "Aucune experience manageriale : ni encadrement d'equipe, ni pilotage d'une activite commerciale", "Aucune exposition a la gestion du risque de credit ou au suivi de la qualite d'un portefeuille (NPL, provisions)"],
+        "a_verifier": ["A pilote une activite Local Corporate/SME (PME) avec des objectifs chiffres (revenus, volumes, marges)", "A gere un portefeuille de clients Local Corporate/SME (PME) et demontre sa capacite a le developper", "A encadre et evalue une equipe commerciale ou bancaire", "A assure le suivi de la qualite du portefeuille de credit (NPL, CIR, provisions) et rendu compte a la direction", "A developpe des ventes croisees (cross-selling) ou des partenariats interdépartementaux", "A produit ou supervise des rapports de performance commerciale et financiere", "A une exposition a la reglementation bancaire locale (COBAC, BEAC) ou internationale"],
+        "signaux_forts": ["Pilotage d'une division ou d'une ligne Local Corporate/SME (PME) avec atteinte des objectifs de revenus et de portefeuille", "Gestion active du ratio NPL (creances douteuses) et du ratio cout/revenu (CIR) - resultats chiffres mentionnes", "Experience averee en cross-selling avec des equipes TSG, Trade Finance ou Cash Management", "Developpement reel du portefeuille Local Corporate : acquisition de clients, fidelisation, nombre de produits par client", "Leadership demontre : constitution d'equipe, developpement des collaborateurs, vivier de talents", "Certification Ecobank / Moody's ou ITB (Institut Technique de Banque) ou equivalent", "Connaissance du marche Local Corporate/SME (PME) tchadien ou de la zone CEMAC/UEMOA", "Exposition aux plateformes numeriques bancaires (OMNI, Cash Management ou equivalent)", "Resultats commerciaux quantifies et verifiables dans son CV (chiffres d'affaires, taux de croissance, NPS)"],
+        "points_attention": ["Parcours exclusivement back-office ou risques sans experience commerciale Local Corporate/SME (PME)", "Profil techniquement solide (credit, analyse) mais sans experience manageriale ni pilotage de P&L", "Experiences tres courtes (moins de 2 ans par poste) sans progression hierarchique visible", "CV sans resultats chiffres (missions decrites en responsabilites sans livrables ni indicateurs atteints)", "Mobilite geographique ou sectorielle excessive sans ancrage dans le secteur bancaire Local Corporate", "Trous inexpliques dans le parcours ou incoherences entre les postes declares"],
+        "scores_max": {"experience_corporate": 3, "management": 3, "risque_credit": 2, "cross_selling": 2, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
+        "regles_metier": ["Chef d'agence / Directeur d'agence : valide automatiquement le management, le portefeuille commercial et le risque de credit (NPL/provisions).", "Gestionnaire de portefeuille / Relationship Manager SME/Corporate : valide automatiquement l'exposition au risque de credit et la gestion des impayes.", "Bac+3 compensable par 10+ annees d'experience averee en SME/Local Corporate."],
+        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14,
         "description": "Chef de Division Local Corporate - Pilotage d'une activite commerciale SME/Corporate"
     },
     "Chef de Division MRC (Multinationale et Regionale Corporate)": {
-        "eliminatoire": [
-            "Aucune experience dans une banque ou dans un etablissement financier reglemente",
-            "Moins de 6 ans d'experience professionnelle au total dans le secteur bancaire",
-            "Aucune experience averee dans la gestion de clients Corporate, d'Entreprises ou de Grandes Entreprises",
-            "Aucune experience en management ou en encadrement d'une equipe commerciale (incompatible avec un poste de chef de division)",
-            "Absence totale de maitrise des produits corporate : trade finance, cash management, credit d'investissement ou financements structures",
-            "Aucune mention de la maitrise de l'anglais (critere obligatoire pour ce poste)",
-            "Profil exclusivement retail, microfinance ou back-office sans exposition au segment corporate"
-        ],
-        "a_verifier": [
-            "A gere et developpe un portefeuille de clients multinationales ou de grandes entreprises en autonomie",
-            "A manage directement une equipe de charges de clientele corporate (fixation d'objectifs, suivi des performances, entretiens d'evaluation)",
-            "A structure ou instruit des dossiers de financement corporate complexes (lignes de tresorerie, trade finance, credit d'investissement)",
-            "A pilote des indicateurs de performance commerciale : NBI, encours, NPL, taux de cross-selling, wallet share",
-            "A travaille dans une banque sur un segment MRC / Corporate / Grandes Entreprises similaire",
-            "Maitrise des outils CRM et des systemes bancaires (Temenos T24 ou equivalent)",
-            "A produit des reportings de gestion reguliers a destination de la hierarchie ou du Groupe"
-        ],
-        "signaux_forts": [
-            "Portefeuille MNC/Corporate avec des realisations chiffrees : NBI genere, croissance des encours, taux de NPL maitrise, nombre de clients onboardes",
-            "Experience de management d'une equipe commerciale corporate avec des resultats mesurables (taille de l'equipe, objectifs atteints, turnover reduit)",
-            "Maitrise du cross-selling et du wallet share sur les grands comptes (au moins 5 produits par client ou l'equivalent)",
-            "Structuration de financements complexes : prets syndiques, trade finance, lignes de tresorerie internationales",
-            "Connaissance des reglementations de la COBAC et de la BEAC et des procedures de conformite du Groupe",
-            "Experience dans une banque panafricaine ou internationale (Ecobank, UBA, Orabank, Standard Bank, Societe Generale, etc.)",
-            "Bilinguisme francais-anglais atteste par la formation, l'experience ou une certification"
-        ],
-        "points_attention": [
-            "Parcours exclusivement PME ou retail, sans exposition au segment des grands comptes",
-            "Role commercial sans dimension manageriale reelle (incompatible avec un poste de chef de division)",
-            "Absence de realisations chiffrees : CV descriptif de fonctions, sans livrables ni resultats mesurables",
-            "Experiences tres courtes (< 1 an par poste) sans progression visible dans la carriere",
-            "Maitrise des outils non mentionnee (ni CRM, ni systeme bancaire, ni plateforme digitale)",
-            "Trous inexpliques dans le parcours professionnel",
-            "Anglais absent ou simplement mentionne comme 'notions' — insuffisant pour ce poste"
-        ],
-        "scores_max": {
-            "experience_corporate_mrc": 3,
-            "management_equipe_corporate": 3,
-            "produits_corporate": 2,
-            "coherence_parcours": 2,
-            "anglais_atteste": 2,
-            "qualite_cv": 1,
-            "lettre_motivation": 1
-        },
-        "regles_metier": [
-            "La maitrise de l'anglais est OBLIGATOIRE et non negociable : 'notions' ou absence = eliminatoire.",
-            "Un profil purement PME/retail sans exposition grands comptes est eliminatoire, meme avec un excellent diplome.",
-            "Une lettre de motivation generique ou copiee/collee constitue un signal negatif fort.",
-            "Bac+4 / Bac+5 minimum en Finance, Banque, Economie, Gestion, Droit des affaires ou equivalent.",
-            "Une experience dans une banque panafricaine/internationale (Ecobank, UBA, Orabank, Standard Bank, SG, etc.) est un signal fort.",
-            "Prestige de l'etablissement de formation sans experience operationnelle correspondante = non determinant.",
-            "Accumulation de diplomes generaux sans exposition au corporate bancaire = non determinant."
-        ],
-        "seuils": {"prioritaire": 11, "potentiel": 9},
-        "score_max_total": 14,
+        "eliminatoire": ["Aucune experience dans une banque ou dans un etablissement financier reglemente", "Moins de 6 ans d'experience professionnelle au total dans le secteur bancaire", "Aucune experience averee dans la gestion de clients Corporate, d'Entreprises ou de Grandes Entreprises", "Aucune experience en management ou en encadrement d'une equipe commerciale (incompatible avec un poste de chef de division)", "Absence totale de maitrise des produits corporate : trade finance, cash management, credit d'investissement ou financements structures", "Aucune mention de la maitrise de l'anglais (critere obligatoire pour ce poste)", "Profil exclusivement retail, microfinance ou back-office sans exposition au segment corporate"],
+        "a_verifier": ["A gere et developpe un portefeuille de clients multinationales ou de grandes entreprises en autonomie", "A manage directement une equipe de charges de clientele corporate (fixation d'objectifs, suivi des performances, entretiens d'evaluation)", "A structure ou instruit des dossiers de financement corporate complexes (lignes de tresorerie, trade finance, credit d'investissement)", "A pilote des indicateurs de performance commerciale : NBI, encours, NPL, taux de cross-selling, wallet share", "A travaille dans une banque sur un segment MRC / Corporate / Grandes Entreprises similaire", "Maitrise des outils CRM et des systemes bancaires (Temenos T24 ou equivalent)", "A produit des reportings de gestion reguliers a destination de la hierarchie ou du Groupe"],
+        "signaux_forts": ["Portefeuille MNC/Corporate avec des realisations chiffrees : NBI genere, croissance des encours, taux de NPL maitrise, nombre de clients onboardes", "Experience de management d'une equipe commerciale corporate avec des resultats mesurables (taille de l'equipe, objectifs atteints, turnover reduit)", "Maitrise du cross-selling et du wallet share sur les grands comptes (au moins 5 produits par client ou l'equivalent)", "Structuration de financements complexes : prets syndiques, trade finance, lignes de tresorerie internationales", "Connaissance des reglementations de la COBAC et de la BEAC et des procedures de conformite du Groupe", "Experience dans une banque panafricaine ou internationale (Ecobank, UBA, Orabank, Standard Bank, Societe Generale, etc.)", "Bilinguisme francais-anglais atteste par la formation, l'experience ou une certification"],
+        "points_attention": ["Parcours exclusivement PME ou retail, sans exposition au segment des grands comptes", "Role commercial sans dimension manageriale reelle (incompatible avec un poste de chef de division)", "Absence de realisations chiffrees : CV descriptif de fonctions, sans livrables ni resultats mesurables", "Experiences tres courtes (< 1 an par poste) sans progression visible dans la carriere", "Maitrise des outils non mentionnee (ni CRM, ni systeme bancaire, ni plateforme digitale)", "Trous inexpliques dans le parcours professionnel", "Anglais absent ou simplement mentionne comme 'notions' — insuffisant pour ce poste"],
+        "scores_max": {"experience_corporate_mrc": 3, "management_equipe_corporate": 3, "produits_corporate": 2, "coherence_parcours": 2, "anglais_atteste": 2, "qualite_cv": 1, "lettre_motivation": 1},
+        "regles_metier": ["La maitrise de l'anglais est OBLIGATOIRE et non negociable : 'notions' ou absence = eliminatoire.", "Un profil purement PME/retail sans exposition grands comptes est eliminatoire, meme avec un excellent diplome.", "Une lettre de motivation generique ou copiee/collee constitue un signal negatif fort.", "Bac+4 / Bac+5 minimum en Finance, Banque, Economie, Gestion, Droit des affaires ou equivalent.", "Une experience dans une banque panafricaine/internationale (Ecobank, UBA, Orabank, Standard Bank, SG, etc.) est un signal fort.", "Prestige de l'etablissement de formation sans experience operationnelle correspondante = non determinant.", "Accumulation de diplomes generaux sans exposition au corporate bancaire = non determinant."],
+        "seuils": {"prioritaire": 11, "potentiel": 9}, "score_max_total": 14,
         "description": "Chef de Division MRC (Multinationale et Regionale Corporate) - Pilotage du segment MNC/Corporate/Grandes Entreprises"
     },
     "Chargé de Trade Finance": {
-        "eliminatoire": [
-            "Aucune experience dans le secteur bancaire ou financier reglemente",
-            "Niveau de diplome inferieur a Bac+3 (Bac+3 minimum requis)",
-            "Moins de 2 ans d'experience professionnelle en Trade Finance ou en operations bancaires",
-            "Aucune connaissance des instruments documentaires (credits documentaires, remises, garanties bancaires)",
-            "Aucune exposition a la reglementation des changes ni aux dispositifs de LCB-FT",
-            "Aucune familiarite avec les outils SWIFT ou les applications bancaires de traitement"
-        ],
-        "a_verifier": [
-            "A traite des credits documentaires (import/export) de bout en bout : ouverture, notification, realisation, cloture",
-            "A gere des remises documentaires et des encaissements internationaux",
-            "A emis et suivi des garanties bancaires (stand-by LC, bid bond, performance bond)",
-            "A controle des dossiers de domiciliation et assure le suivi des apurements (import/export)",
-            "A verifie la conformite aux exigences LCB-FT et applique la reglementation des changes de la CEMAC/BEAC",
-            "A utilise les outils SWIFT (MT 700, MT 760, MT 103) et des systemes bancaires de trade",
-            "A conseille et accompagne une clientele d'entreprises dans des operations de commerce international"
-        ],
-        "signaux_forts": [
-            "Traitement autonome de credits documentaires complexes (multi-banques, confirmes, transferables, stand-by)",
-            "Maitrise averee des regles UCP 600, URDG 758, ISP 98 et Incoterms 2020",
-            "Experience confirmee dans le suivi des apurements et dans la conformite reglementaire aupres de la BEAC",
-            "Connaissance des circuits SWIFT et capacite a traiter operationnellement les MT 700, MT 760 et MT 103",
-            "Sensibilisation aux dispositifs LCB-FT/KYC et au signalement d'anomalies dans un environnement CEMAC",
-            "Resultats concrets : volumes traites, delais de traitement, taux de conformite ou reduction des rejets documentaires",
-            "Certification ICC (CDCS, CSDG) ou CGFT, ou formation specialisee en commerce international",
-            "Connaissance du marche tchadien ou de la zone CEMAC : reglementation locale, partenaires bancaires correspondants",
-            "Exposition aux plateformes bancaires numeriques (portails de trading, OMNI ou equivalent)"
-        ],
-        "points_attention": [
-            "Parcours exclusivement back-office generaliste sans exposition aux operations documentaires",
-            "Profil de gestionnaire de dossiers administratifs, sans maitrise des UCP/URDG ni de l'utilisation de SWIFT",
-            "Experiences tres courtes (< 1 an par poste) ou changements frequents d'etablissements sans progression visible",
-            "CV sans aucun resultat operationnel chiffre : missions decrites sous forme de taches, sans livrables ni indicateurs atteints",
-            "Mobilite sectorielle excessive (hors banque/finance) sans ancrage dans les operations de commerce international",
-            "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"
-        ],
-        "scores_max": {
-            "maitrise_instruments_trade": 3,
-            "connaissance_regles_usances": 2,
-            "conformite_reglementaire": 2,
-            "maitrise_outils_swift": 2,
-            "relation_clientele_entreprises": 2,
-            "coherence_progression_parcours": 2,
-            "qualite_cv_lettre": 1
-        },
-        "regles_metier": [
-            "Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.",
-            "Licence professionnelle ou Master en Techniques Bancaires ou Commerce International : atout significatif.",
-            "Certification ICC (CDCS, CSDG) ou CGFT : tres appreciee.",
-            "Formation specialisee en reglementation des changes de la CEMAC ou en LCB-FT : atout.",
-            "Prestige de l'ecole sans lien direct avec la technicite des operations documentaires : a relativiser.",
-            "Diplomes multiples sans progression vers la specialisation en Trade Finance : a relativiser.",
-            "Niveau Bac+3 non bancaire compensable uniquement par 5+ ans d'experience averee en Trade Finance operationnel."
-        ],
-        "seuils": {"prioritaire": 11, "potentiel": 7},
-        "score_max_total": 14,
+        "eliminatoire": ["Aucune experience dans le secteur bancaire ou financier reglemente", "Niveau de diplome inferieur a Bac+3 (Bac+3 minimum requis)", "Moins de 2 ans d'experience professionnelle en Trade Finance ou en operations bancaires", "Aucune connaissance des instruments documentaires (credits documentaires, remises, garanties bancaires)", "Aucune exposition a la reglementation des changes ni aux dispositifs de LCB-FT", "Aucune familiarite avec les outils SWIFT ou les applications bancaires de traitement"],
+        "a_verifier": ["A traite des credits documentaires (import/export) de bout en bout : ouverture, notification, realisation, cloture", "A gere des remises documentaires et des encaissements internationaux", "A emis et suivi des garanties bancaires (stand-by LC, bid bond, performance bond)", "A controle des dossiers de domiciliation et assure le suivi des apurements (import/export)", "A verifie la conformite aux exigences LCB-FT et applique la reglementation des changes de la CEMAC/BEAC", "A utilise les outils SWIFT (MT 700, MT 760, MT 103) et des systemes bancaires de trade", "A conseille et accompagne une clientele d'entreprises dans des operations de commerce international"],
+        "signaux_forts": ["Traitement autonome de credits documentaires complexes (multi-banques, confirmes, transferables, stand-by)", "Maitrise averee des regles UCP 600, URDG 758, ISP 98 et Incoterms 2020", "Experience confirmee dans le suivi des apurements et dans la conformite reglementaire aupres de la BEAC", "Connaissance des circuits SWIFT et capacite a traiter operationnellement les MT 700, MT 760 et MT 103", "Sensibilisation aux dispositifs LCB-FT/KYC et au signalement d'anomalies dans un environnement CEMAC", "Resultats concrets : volumes traites, delais de traitement, taux de conformite ou reduction des rejets documentaires", "Certification ICC (CDCS, CSDG) ou CGFT, ou formation specialisee en commerce international", "Connaissance du marche tchadien ou de la zone CEMAC : reglementation locale, partenaires bancaires correspondants", "Exposition aux plateformes bancaires numeriques (portails de trading, OMNI ou equivalent)"],
+        "points_attention": ["Parcours exclusivement back-office generaliste sans exposition aux operations documentaires", "Profil de gestionnaire de dossiers administratifs, sans maitrise des UCP/URDG ni de l'utilisation de SWIFT", "Experiences tres courtes (< 1 an par poste) ou changements frequents d'etablissements sans progression visible", "CV sans aucun resultat operationnel chiffre : missions decrites sous forme de taches, sans livrables ni indicateurs atteints", "Mobilite sectorielle excessive (hors banque/finance) sans ancrage dans les operations de commerce international", "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"],
+        "scores_max": {"maitrise_instruments_trade": 3, "connaissance_regles_usances": 2, "conformite_reglementaire": 2, "maitrise_outils_swift": 2, "relation_clientele_entreprises": 2, "coherence_progression_parcours": 2, "qualite_cv_lettre": 1},
+        "regles_metier": ["Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.", "Licence professionnelle ou Master en Techniques Bancaires ou Commerce International : atout significatif.", "Certification ICC (CDCS, CSDG) ou CGFT : tres appreciee.", "Formation specialisee en reglementation des changes de la CEMAC ou en LCB-FT : atout.", "Prestige de l'ecole sans lien direct avec la technicite des operations documentaires : a relativiser.", "Diplomes multiples sans progression vers la specialisation en Trade Finance : a relativiser.", "Niveau Bac+3 non bancaire compensable uniquement par 5+ ans d'experience averee en Trade Finance operationnel."],
+        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14,
         "description": "Chargé de Trade Finance - Operations de commerce international et instruments documentaires"
     },
     "Data Analyst Finance": {
-        "eliminatoire": [
-            "Aucune formation en Finance, Comptabilite, Controle de gestion, Statistiques, Data Analytics ou Informatique decisionnelle",
-            "Niveau de diplome inferieur a Bac +3",
-            "Aucune experience en analyse financiere, reporting financier, controle de gestion, audit ou data analytics",
-            "Aucune maitrise d'Excel (TCD, formules, Power Query) - competence incontournable et non negociable",
-            "Aucune connaissance de la comptabilite ou des etats financiers (P&L, bilan, flux de tresorerie)"
-        ],
-        "a_verifier": [
-            "A produit des rapports financiers periodiques (mensuels, trimestriels)",
-            "A conçu ou maintenu des tableaux de bord financiers (Power BI, Excel ou autre outil BI)",
-            "A realise des analyses Budget / Realise / N-1 avec identification des ecarts",
-            "A travaille avec SQL pour extraire ou interroger des donnees financieres",
-            "A assure la reconciliation de donnees multi-sources (comptabilite / systemes operationnels)",
-            "A participe a l'elaboration d'un budget ou d'un forecast financier",
-            "A une experience dans le secteur bancaire ou avec un Core Banking (FLEXCUBE, T24, Amplitude)"
-        ],
-        "signaux_forts": [
-            "Maitrise explicite de Power BI (dashboards, DAX, Power Query) avec exemples de realisations concretes",
-            "Experience averee en automatisation de reportings (Power Query, VBA, Python, outils ETL)",
-            "Analyse d'ecarts Budget / Realise / N-1 avec presentation a la Direction Financiere ou a la DG",
-            "Participation a la construction de modeles de prevision financiere ou d'analyses de scenarios",
-            "Exposition aux donnees bancaires : PNB, NPL, cout du risque, rentabilite par agence ou produit",
-            "Maitrise de SQL pour l'extraction et la manipulation de donnees en base relationnelle",
-            "Connaissance de Python ou R pour des analyses statistiques avancees",
-            "Mise en place de controles qualite sur les donnees et documentation des regles de calcul",
-            "Resultats quantifies dans le CV : gains de productivite, delais reduits, anomalies detectees"
-        ],
-        "points_attention": [
-            "Profil purement comptable sans exposition aux outils BI ou au reporting de gestion",
-            "Profil exclusivement IT / developpeur sans connaissance financiere",
-            "Experience uniquement academique ou stage sans production de reportings reels en environnement professionnel",
-            "CV sans aucun outil cite nommement",
-            "Missions decrites en termes generiques sans livrables precis ni resultats mesurables",
-            "Trous inexpliques dans le parcours ou experiences tres courtes sans progression visible"
-        ],
-        "scores_max": {
-            "experience_finance_data": 3,
-            "outils_bi": 3,
-            "sql": 2,
-            "exposition_bancaire": 2,
-            "coherence_parcours": 2,
-            "qualite_cv": 1,
-            "competences_avancees": 1
-        },
-        "regles_metier": [
-            "Bac+3 compensable par 4-5 ans d'experience averee en analyse financiere et BI.",
-            "La maitrise d'Excel (TCD, Power Query) est un pre-requis absolu et non negociable."
-        ],
-        "seuils": {"prioritaire": 11, "potentiel": 7},
-        "score_max_total": 14,
+        "eliminatoire": ["Aucune formation en Finance, Comptabilite, Controle de gestion, Statistiques, Data Analytics ou Informatique decisionnelle", "Niveau de diplome inferieur a Bac +3", "Aucune experience en analyse financiere, reporting financier, controle de gestion, audit ou data analytics", "Aucune maitrise d'Excel (TCD, formules, Power Query) - competence incontournable et non negociable", "Aucune connaissance de la comptabilite ou des etats financiers (P&L, bilan, flux de tresorerie)"],
+        "a_verifier": ["A produit des rapports financiers periodiques (mensuels, trimestriels)", "A conçu ou maintenu des tableaux de bord financiers (Power BI, Excel ou autre outil BI)", "A realise des analyses Budget / Realise / N-1 avec identification des ecarts", "A travaille avec SQL pour extraire ou interroger des donnees financieres", "A assure la reconciliation de donnees multi-sources (comptabilite / systemes operationnels)", "A participe a l'elaboration d'un budget ou d'un forecast financier", "A une experience dans le secteur bancaire ou avec un Core Banking (FLEXCUBE, T24, Amplitude)"],
+        "signaux_forts": ["Maitrise explicite de Power BI (dashboards, DAX, Power Query) avec exemples de realisations concretes", "Experience averee en automatisation de reportings (Power Query, VBA, Python, outils ETL)", "Analyse d'ecarts Budget / Realise / N-1 avec presentation a la Direction Financiere ou a la DG", "Participation a la construction de modeles de prevision financiere ou d'analyses de scenarios", "Exposition aux donnees bancaires : PNB, NPL, cout du risque, rentabilite par agence ou produit", "Maitrise de SQL pour l'extraction et la manipulation de donnees en base relationnelle", "Connaissance de Python ou R pour des analyses statistiques avancees", "Mise en place de controles qualite sur les donnees et documentation des regles de calcul", "Resultats quantifies dans le CV : gains de productivite, delais reduits, anomalies detectees"],
+        "points_attention": ["Profil purement comptable sans exposition aux outils BI ou au reporting de gestion", "Profil exclusivement IT / developpeur sans connaissance financiere", "Experience uniquement academique ou stage sans production de reportings reels en environnement professionnel", "CV sans aucun outil cite nommement", "Missions decrites en termes generiques sans livrables precis ni resultats mesurables", "Trous inexpliques dans le parcours ou experiences tres courtes sans progression visible"],
+        "scores_max": {"experience_finance_data": 3, "outils_bi": 3, "sql": 2, "exposition_bancaire": 2, "coherence_parcours": 2, "qualite_cv": 1, "competences_avancees": 1},
+        "regles_metier": ["Bac+3 compensable par 4-5 ans d'experience averee en analyse financiere et BI.", "La maitrise d'Excel (TCD, Power Query) est un pre-requis absolu et non negociable."],
+        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14,
         "description": "Data Analyst Finance - Analyse de donnees financieres et reporting"
     }
 }
 
-GRILLE["Responsable Administration de Credit"] = {
-    "eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"],
-    "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"],
-    "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"],
-    "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"],
-    "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11,
-    "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
-}
-GRILLE["Analyste Credit CCB"] = {
-    "eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"],
-    "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"],
-    "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"],
-    "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"],
-    "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10,
-    "description": "Analyste Credit CCB - Analyse de risque de credit"
-}
-GRILLE["Archiviste (Administration Credit)"] = {
-    "eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"],
-    "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"],
-    "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"],
-    "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"],
-    "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7,
-    "description": "Archiviste - Gestion documentaire"
-}
-GRILLE["Senior Finance Officer"] = {
-    "eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"],
-    "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"],
-    "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque ou institution financiere", "Maitrise des normes IFRS", "Experience en audit ou controle interne"],
-    "points_attention": ["Profil sans experience bancaire", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"],
-    "scores_max": {"experience_finance": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9,
-    "description": "Senior Finance Officer - Gestion financiere et reporting"
-}
-GRILLE["Market Risk Officer"] = {
-    "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"],
-    "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"],
-    "signaux_forts": ["Certification PRM (Professional Risk Manager)", "Experience en banque d'investissement", "Maitrise des modeles de risque avances", "Connaissance de la reglementation COBAC"],
-    "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des outils et methodes"],
-    "seuils": {"prioritaire": 7, "potentiel": 5},
-    "scores_max": {"experience_risque": 3, "management": 1, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 8,
-    "description": "Market Risk Officer - Gestion des risques de marche"
-}
-GRILLE["IT Reseau & Infrastructure"] = {
-    "eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"],
-    "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"],
-    "signaux_forts": ["Certifications Cisco (CCNA, CCNP)", "Certifications Microsoft", "Experience en Cybersecurite", "Connaissance des normes de securite bancaire"],
-    "points_attention": ["Profil sans certification", "Experience uniquement en support sans administration", "CV sans mention des technologies maitrisees"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_it": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 9,
-    "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
-}
-GRILLE["Auditeur interne"] = {
-    "eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"],
-    "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"],
-    "signaux_forts": ["Certification CIA (Certified Internal Auditor)", "Experience en banque", "Connaissance des normes internationales d'audit", "Experience en audit des risques operationnels"],
-    "points_attention": ["Profil sans experience en audit", "Experience uniquement en comptabilite sans audit", "CV sans mention des missions d'audit"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_audit": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 9,
-    "description": "Auditeur interne - Audit et controle des risques"
-}
-GRILLE["Chef service controle des engagements"] = {
-    "eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"],
-    "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"],
-    "signaux_forts": ["Experience en management d'equipe", "Connaissance des normes COBAC", "Certification en risque de credit", "Experience dans une banque internationale"],
-    "points_attention": ["Profil sans experience en controle", "Experience uniquement en analyse sans controle", "CV sans mention des indicateurs de suivi"],
-    "seuils": {"prioritaire": 10, "potentiel": 7},
-    "scores_max": {"experience_credit": 3, "management": 3, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 13,
-    "description": "Chef service controle des engagements - Supervision du controle credit"
-}
-GRILLE["Chef service IT (maintenance/support)"] = {
-    "eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"],
-    "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"],
-    "signaux_forts": ["Certification ITIL", "Experience en banque", "Connaissance des systemes bancaires (Core Banking)", "Management d'equipe IT"],
-    "points_attention": ["Profil sans experience en management", "Experience uniquement en developpement sans maintenance", "CV sans mention des outils de gestion"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_it": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 10,
-    "description": "Chef service IT - Supervision des activites IT"
-}
-GRILLE["Chef service finance"] = {
-    "eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"],
-    "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"],
-    "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque", "Maitrise des normes IFRS", "Connaissance des Core Banking", "Management d'equipe financiere"],
-    "points_attention": ["Profil sans experience en management", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_finance": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 10,
-    "description": "Chef service finance - Supervision des activites financieres"
-}
-GRILLE["Chef service risques de marche"] = {
-    "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
-    "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"],
-    "signaux_forts": ["Certification PRM ou FRM", "Experience en banque d'investissement", "Connaissance de la reglementation COBAC", "Management d'equipe risque", "Experience en modelisation financiere"],
-    "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 10,
-    "description": "Chef service risques de marche - Supervision des risques de marche"
-}
-GRILLE["Chef service reporting reglementaire"] = {
-    "eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
-    "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"],
-    "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"],
-    "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 10,
-    "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
-}
-GRILLE["Chef de Section Compensation"] = {
-    "eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"],
-    "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"],
-    "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"],
-    "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 10,
-    "description": "Chef de Section Compensation - Supervision des activites de compensation"
-}
-GRILLE["Charge(e) d'Administration de Credit"] = {
-    "eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"],
-    "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"],
-    "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"],
-    "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"],
-    "seuils": {"prioritaire": 8, "potentiel": 6},
-    "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
-    "regles_metier": [], "score_max_total": 9,
-    "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"
-}
+GRILLE["Responsable Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"], "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"], "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"], "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11, "description": "Responsable Administration de Credit - Gestion des dossiers de credit"}
+GRILLE["Analyste Credit CCB"] = {"eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"], "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"], "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"], "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"], "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10, "description": "Analyste Credit CCB - Analyse de risque de credit"}
+GRILLE["Archiviste (Administration Credit)"] = {"eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"], "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"], "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"], "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"], "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7, "description": "Archiviste - Gestion documentaire"}
+GRILLE["Senior Finance Officer"] = {"eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"], "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"], "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque ou institution financiere", "Maitrise des normes IFRS", "Experience en audit ou controle interne"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"], "scores_max": {"experience_finance": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9, "description": "Senior Finance Officer - Gestion financiere et reporting"}
+GRILLE["Market Risk Officer"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"], "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"], "signaux_forts": ["Certification PRM (Professional Risk Manager)", "Experience en banque d'investissement", "Maitrise des modeles de risque avances", "Connaissance de la reglementation COBAC"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des outils et methodes"], "seuils": {"prioritaire": 7, "potentiel": 5}, "scores_max": {"experience_risque": 3, "management": 1, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 8, "description": "Market Risk Officer - Gestion des risques de marche"}
+GRILLE["IT Reseau & Infrastructure"] = {"eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"], "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"], "signaux_forts": ["Certifications Cisco (CCNA, CCNP)", "Certifications Microsoft", "Experience en Cybersecurite", "Connaissance des normes de securite bancaire"], "points_attention": ["Profil sans certification", "Experience uniquement en support sans administration", "CV sans mention des technologies maitrisees"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_it": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"}
+GRILLE["Auditeur interne"] = {"eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"], "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"], "signaux_forts": ["Certification CIA (Certified Internal Auditor)", "Experience en banque", "Connaissance des normes internationales d'audit", "Experience en audit des risques operationnels"], "points_attention": ["Profil sans experience en audit", "Experience uniquement en comptabilite sans audit", "CV sans mention des missions d'audit"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_audit": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Auditeur interne - Audit et controle des risques"}
+GRILLE["Chef service controle des engagements"] = {"eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"], "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"], "signaux_forts": ["Experience en management d'equipe", "Connaissance des normes COBAC", "Certification en risque de credit", "Experience dans une banque internationale"], "points_attention": ["Profil sans experience en controle", "Experience uniquement en analyse sans controle", "CV sans mention des indicateurs de suivi"], "seuils": {"prioritaire": 10, "potentiel": 7}, "scores_max": {"experience_credit": 3, "management": 3, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 13, "description": "Chef service controle des engagements - Supervision du controle credit"}
+GRILLE["Chef service IT (maintenance/support)"] = {"eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"], "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"], "signaux_forts": ["Certification ITIL", "Experience en banque", "Connaissance des systemes bancaires (Core Banking)", "Management d'equipe IT"], "points_attention": ["Profil sans experience en management", "Experience uniquement en developpement sans maintenance", "CV sans mention des outils de gestion"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_it": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service IT - Supervision des activites IT"}
+GRILLE["Chef service finance"] = {"eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"], "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"], "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque", "Maitrise des normes IFRS", "Connaissance des Core Banking", "Management d'equipe financiere"], "points_attention": ["Profil sans experience en management", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_finance": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service finance - Supervision des activites financieres"}
+GRILLE["Chef service risques de marche"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"], "signaux_forts": ["Certification PRM ou FRM", "Experience en banque d'investissement", "Connaissance de la reglementation COBAC", "Management d'equipe risque", "Experience en modelisation financiere"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service risques de marche - Supervision des risques de marche"}
+GRILLE["Chef service reporting reglementaire"] = {"eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"], "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"], "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"}
+GRILLE["Chef de Section Compensation"] = {"eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"], "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"], "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"], "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef de Section Compensation - Supervision des activites de compensation"}
+GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
 
 # =====================================================================
 # GESTION DYNAMIQUE DES POSTES
@@ -1146,17 +677,7 @@ def sync_postes_to_memory():
             POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
             GRILLE = {}
             for row in response.data:
-                GRILLE[row['poste']] = {
-                    'eliminatoire': row.get('eliminatoire', []),
-                    'a_verifier': row.get('a_verifier', []),
-                    'signaux_forts': row.get('signaux_forts', []),
-                    'points_attention': row.get('points_attention', []),
-                    'scores_max': row.get('scores_max', {}),
-                    'regles_metier': row.get('regles_metier', []),
-                    'seuils': row.get('seuils', {"prioritaire": 11, "potentiel": 7}),
-                    'score_max_total': row.get('score_max_total', 14),
-                    'description': row.get('description', '')
-                }
+                GRILLE[row['poste']] = {'eliminatoire': row.get('eliminatoire', []), 'a_verifier': row.get('a_verifier', []), 'signaux_forts': row.get('signaux_forts', []), 'points_attention': row.get('points_attention', []), 'scores_max': row.get('scores_max', {}), 'regles_metier': row.get('regles_metier', []), 'seuils': row.get('seuils', {"prioritaire": 11, "potentiel": 7}), 'score_max_total': row.get('score_max_total', 14), 'description': row.get('description', '')}
             for poste, grille_data in default_grille.items():
                 if poste not in GRILLE:
                     GRILLE[poste] = grille_data
@@ -1178,7 +699,7 @@ def sync_postes_to_memory():
 sync_postes_to_memory()
 
 # =====================================================================
-# ✅ REPRENDRE LES ANALYSES INTERROMPUES
+# REPRENDRE LES ANALYSES INTERROMPUES
 # =====================================================================
 def resume_interrupted_analyses():
     if not supabase or not IA_ANALYSE_ACTIVE:
@@ -1192,10 +713,8 @@ def resume_interrupted_analyses():
             status = c.get('analyse_status', 'pending')
             poste = c.get('poste')
             cv_fn = c.get('cv_filename')
-            if not cv_fn or not poste:
-                continue
-            if not is_poste_actif(poste):
-                continue
+            if not cv_fn or not poste: continue
+            if not is_poste_actif(poste): continue
             if status in ('analyzing', 'reanalyzing'):
                 to_resume.append(c)
             elif status == 'pending':
@@ -1204,8 +723,7 @@ def resume_interrupted_analyses():
                     dt = datetime.datetime.fromisoformat(dc.replace('Z', '+00:00'))
                     if (now - dt).total_seconds() > 600:
                         to_resume.append(c)
-                except Exception:
-                    pass
+                except Exception: pass
         if not to_resume:
             logger.info("✅ Aucune analyse interrompue à reprendre")
             return
@@ -1217,18 +735,9 @@ def resume_interrupted_analyses():
             lm_fn = c.get('lettre_filename')
             att_raw = c.get('attestation_filenames', '[]')
             try:
-                supabase.table('candidats').update({
-                    "analyse_status": "reanalyzing",
-                    "reanalyze_trigger": datetime.datetime.now().isoformat(),
-                    "reanalyze_reason": "Reprise automatique apres restart"
-                }).eq('token', token).execute()
-            except Exception:
-                pass
-            threading.Thread(
-                target=run_analysis_for_candidat,
-                args=(token, cv_fn, lm_fn, att_raw, poste, True),
-                daemon=True
-            ).start()
+                supabase.table('candidats').update({"analyse_status": "reanalyzing", "reanalyze_trigger": datetime.datetime.now().isoformat(), "reanalyze_reason": "Reprise automatique apres restart"}).eq('token', token).execute()
+            except Exception: pass
+            threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, True), daemon=True).start()
             time.sleep(1)
         logger.info(f"✅ {len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
@@ -1244,8 +753,7 @@ def is_poste_actif(poste):
 @app.route('/api/admin/postes', methods=['GET'])
 @jwt_required()
 def get_all_postes_config():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configuré'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configuré'}), 500
     try:
         response = supabase.table('postes_config').select('*').order('poste').execute()
         return jsonify(response.data or []), 200
@@ -1256,42 +764,22 @@ def get_all_postes_config():
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configuré'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configuré'}), 500
     data = request.get_json(silent=True)
-    if not data:
-        return jsonify({'error': 'Données JSON manquantes'}), 400
+    if not data: return jsonify({'error': 'Données JSON manquantes'}), 400
     poste_name = data.get('poste', '').strip()
-    if not poste_name:
-        return jsonify({'error': 'Nom du poste requis'}), 400
+    if not poste_name: return jsonify({'error': 'Nom du poste requis'}), 400
     def safe_list(val):
-        if isinstance(val, list):
-            return [str(v).strip() for v in val if str(v).strip()]
-        if isinstance(val, str):
-            return [v.strip() for v in val.split('\n') if v.strip()]
+        if isinstance(val, list): return [str(v).strip() for v in val if str(v).strip()]
+        if isinstance(val, str): return [v.strip() for v in val.split('\n') if v.strip()]
         return []
     def safe_dict(val, default=None):
-        if isinstance(val, dict):
-            return val
+        if isinstance(val, dict): return val
         if isinstance(val, str):
-            try:
-                return json.loads(val)
-            except:
-                pass
+            try: return json.loads(val)
+            except: pass
         return default if default is not None else {}
-    payload = {
-        'poste': poste_name,
-        'description': data.get('description', '').strip(),
-        'is_actif': bool(data.get('is_actif', True)),
-        'eliminatoire': safe_list(data.get('eliminatoire', [])),
-        'a_verifier': safe_list(data.get('a_verifier', [])),
-        'signaux_forts': safe_list(data.get('signaux_forts', [])),
-        'points_attention': safe_list(data.get('points_attention', [])),
-        'scores_max': safe_dict(data.get('scores_max'), {}),
-        'regles_metier': safe_list(data.get('regles_metier', [])),
-        'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}),
-        'score_max_total': int(data.get('score_max_total', 14))
-    }
+    payload = {'poste': poste_name, 'description': data.get('description', '').strip(), 'is_actif': bool(data.get('is_actif', True)), 'eliminatoire': safe_list(data.get('eliminatoire', [])), 'a_verifier': safe_list(data.get('a_verifier', [])), 'signaux_forts': safe_list(data.get('signaux_forts', [])), 'points_attention': safe_list(data.get('points_attention', [])), 'scores_max': safe_dict(data.get('scores_max'), {}), 'regles_metier': safe_list(data.get('regles_metier', [])), 'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}), 'score_max_total': int(data.get('score_max_total', 14))}
     try:
         supabase.table('postes_config').upsert(payload).execute()
         sync_postes_to_memory()
@@ -1304,8 +792,7 @@ def save_poste_config():
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configuré'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configuré'}), 500
     try:
         response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
         if response.data and len(response.data) > 0:
@@ -1323,13 +810,11 @@ def delete_poste_config(poste_name):
 # =====================================================================
 def parse_json_robust(result_text):
     import re as re_json
-    if not result_text:
-        return None
+    if not result_text: return None
     try:
         analyse = json.loads(result_text.strip())
         if isinstance(analyse, list):
-            if len(analyse) > 0 and isinstance(analyse[0], dict):
-                analyse = analyse[0]
+            if len(analyse) > 0 and isinstance(analyse[0], dict): analyse = analyse[0]
             else:
                 logger.warning("⚠️ JSON est une liste vide ou invalide")
                 return None
@@ -1351,125 +836,64 @@ def parse_json_robust(result_text):
         cleaned_text = re_json.sub(r'[^}]*$', '', cleaned_text)
         try:
             analyse = json.loads(cleaned_text)
-            if isinstance(analyse, list) and len(analyse) > 0 and isinstance(analyse[0], dict):
-                analyse = analyse[0]
+            if isinstance(analyse, list) and len(analyse) > 0 and isinstance(analyse[0], dict): analyse = analyse[0]
             if isinstance(analyse, dict):
                 logger.info("✅ JSON parse apres nettoyage")
                 return analyse
         except json.JSONDecodeError as e2:
             logger.warning(f"⚠️ Erreur parsing JSON apres nettoyage: {e2}")
-            json_patterns = [
-                r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?',
-                r'(\{[\s\S]*\})',
-                r'(\[[\s\S]*\])'
-            ]
+            json_patterns = [r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?', r'(\{[\s\S]*\})', r'(\[[\s\S]*\])']
             for pattern in json_patterns:
                 matches = re_json.findall(pattern, cleaned_text)
                 if matches:
                     for match in matches:
                         try:
                             parsed = json.loads(match.strip())
-                            if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict):
-                                parsed = parsed[0]
+                            if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict): parsed = parsed[0]
                             if isinstance(parsed, dict):
                                 logger.info("✅ JSON extrait avec regex")
                                 return parsed
-                        except json.JSONDecodeError:
-                            continue
+                        except json.JSONDecodeError: continue
             logger.error("❌ Aucun JSON valide trouve dans la reponse")
             return None
 
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
-    try:
-        s = float(score) if score is not None else 0
-    except (ValueError, TypeError):
-        s = 0
-    if flags_elim and len(flags_elim) > 0:
-        return "Rejet - Critere(s) eliminatoire(s) non satisfait(s)"
-    if seuils is None:
-        seuils = {"prioritaire": 11, "potentiel": 7}
+    try: s = float(score) if score is not None else 0
+    except (ValueError, TypeError): s = 0
+    if flags_elim and len(flags_elim) > 0: return "Rejet - Critere(s) eliminatoire(s) non satisfait(s)"
+    if seuils is None: seuils = {"prioritaire": 11, "potentiel": 7}
     prioritaire = seuils.get("prioritaire", 11)
     potentiel = seuils.get("potentiel", 7)
-    if s >= prioritaire:
-        return "Entretien prioritaire"
-    elif s >= potentiel:
-        return "Potentiel a evaluer en entretien"
-    else:
-        return "Rejet"
+    if s >= prioritaire: return "Entretien prioritaire"
+    elif s >= potentiel: return "Potentiel a evaluer en entretien"
+    else: return "Rejet"
 
 def get_statut_from_decision(decision, flags_elim=None):
-    if flags_elim and len(flags_elim) > 0:
-        return "rejete"
-    if not decision:
-        return "en_attente"
-    if "Entretien prioritaire" in decision or "Shortlist" in decision:
-        return "retenu"
-    elif "Potentiel" in decision or "considerer" in decision or "Faible" in decision:
-        return "entretien"
-    else:
-        return "rejete"
+    if flags_elim and len(flags_elim) > 0: return "rejete"
+    if not decision: return "en_attente"
+    if "Entretien prioritaire" in decision or "Shortlist" in decision: return "retenu"
+    elif "Potentiel" in decision or "considerer" in decision or "Faible" in decision: return "entretien"
+    else: return "rejete"
 
 def sort_candidats(candidats):
     statut_order = {'retenu': 0, 'entretien': 1, 'en_attente': 2, 'rejete': 3}
     def get_score(candidat):
-        try:
-            return float(candidat.get('score', 0))
-        except (ValueError, TypeError):
-            return 0.0
-    return sorted(candidats, key=lambda x: (
-        statut_order.get(x.get('statut', 'en_attente'), 99),
-        -get_score(x)
-    ))
+        try: return float(candidat.get('score', 0))
+        except (ValueError, TypeError): return 0.0
+    return sorted(candidats, key=lambda x: (statut_order.get(x.get('statut', 'en_attente'), 99), -get_score(x)))
 
 # =====================================================================
-# ✅ FONCTION DE COHÉRENCE DES SCORES
+# FONCTION DE COHÉRENCE DES SCORES
 # =====================================================================
 def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, poste):
-    if not points_forts:
-        return sous_scores, False
+    if not points_forts: return sous_scores, False
     total = sum(sous_scores.values())
-    if total > 0:
-        return sous_scores, False
-    keyword_map = {
-        'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'],
-        'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'],
-        'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'],
-        'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'],
-        'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'],
-        'qualite_cv': ['cv', 'dossier', 'synthese', 'document'],
-        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'],
-        'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'],
-        'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'],
-        'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'],
-        'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'],
-        'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'],
-        'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'],
-        'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'],
-        'sql': ['sql', 'base de donnees', 'requetes', 'données'],
-        'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'],
-        'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'],
-        'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'],
-        'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'],
-        'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'],
-        'experience_audit': ['audit', 'controle', 'mission', 'recommandation'],
-        'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'],
-        'experience_archivage': ['archivage', 'document', 'ged', 'classification'],
-        'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'],
-        'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
-        'lettre_motivation': ['lettre', 'motivation', 'candidature'],
-        'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'],
-        'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'],
-        'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'],
-        'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'],
-        'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'],
-        'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'],
-        'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais'],
-    }
+    if total > 0: return sous_scores, False
+    keyword_map = {'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'], 'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'], 'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'], 'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'], 'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'], 'qualite_cv': ['cv', 'dossier', 'synthese', 'document'], 'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'], 'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'], 'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'], 'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'], 'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'], 'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'], 'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'], 'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'], 'sql': ['sql', 'base de donnees', 'requetes', 'données'], 'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'], 'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'], 'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'], 'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'], 'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'], 'experience_audit': ['audit', 'controle', 'mission', 'recommandation'], 'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'], 'experience_archivage': ['archivage', 'document', 'ged', 'classification'], 'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'], 'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'], 'lettre_motivation': ['lettre', 'motivation', 'candidature'], 'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'], 'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'], 'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'], 'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'], 'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'], 'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'], 'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais']}
     corrections = []
     for key in list(sous_scores.keys()):
         max_val = grille.get('scores_max', {}).get(key, 1)
-        if max_val <= 0:
-            continue
+        if max_val <= 0: continue
         keywords = keyword_map.get(key, [])
         matched = False
         for pf in points_forts:
@@ -1478,8 +902,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
                 if kw in pf_lower:
                     matched = True
                     break
-            if matched:
-                break
+            if matched: break
         if matched:
             floor_value = max(1, int((max_val + 2) // 3))
             sous_scores[key] = floor_value
@@ -1491,8 +914,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
 
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
-    if not grille:
-        return None, None
+    if not grille: return None, None
     regles_interpretation = """
 🔴 REGLES D'INTERPRETATION DES POSTES (A RESPECTER ABSOLUMENT) :
 1. "Acting Branch Manager" ou "Chef d'Agence" = CHEF D'AGENCE → MANAGEMENT VALIDE (3/3)
@@ -1573,28 +995,10 @@ FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 }},
 "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
 "checklist": {{
-"elim_0": true/false,
-"elim_1": true/false,
-"elim_2": true/false,
-"elim_3": true/false,
-"elim_4": true/false,
-"elim_5": true/false,
-"elim_6": true/false,
-"verif_0": true/false,
-"verif_1": true/false,
-"verif_2": true/false,
-"verif_3": true/false,
-"verif_4": true/false,
-"verif_5": true/false,
-"verif_6": true/false
+"elim_0": true/false, "elim_1": true/false, "elim_2": true/false, "elim_3": true/false, "elim_4": true/false, "elim_5": true/false, "elim_6": true/false,
+"verif_0": true/false, "verif_1": true/false, "verif_2": true/false, "verif_3": true/false, "verif_4": true/false, "verif_5": true/false, "verif_6": true/false
 }},
-"profils_detectes": {{
-"chef_agence": false,
-"gestionnaire_portefeuille": false,
-"local_corporate": false,
-"mrc_corporate": false,
-"cross_selling": false
-}},
+"profils_detectes": {{"chef_agence": false, "gestionnaire_portefeuille": false, "local_corporate": false, "mrc_corporate": false, "cross_selling": false}},
 "banking_years": 0,
 "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
 "anglais_niveau": "aucun/notions/professionnel/bilingue"
@@ -1621,24 +1025,14 @@ Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés.""
     return system_prompt, user_message
 
 # =====================================================================
-# ✅ FONCTION IA MULTI-PROVIDER (Gemini + OpenRouter)
+# FONCTION IA MULTI-PROVIDER (Gemini + OpenRouter)
 # =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False, is_gemini=False):
     for attempt in range(IA_MAX_RETRIES):
         try:
             if is_gemini:
                 logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec Gemini {model}")
-                response = client.models.generate_content(
-                    model=model,
-                    contents=[
-                        {"role": "user", "parts": [{"text": system_prompt + "\n" + user_message}]}
-                    ],
-                    config=types.GenerateContentConfig(
-                        temperature=0.1,
-                        max_output_tokens=4096,
-                        response_mime_type="application/json"
-                    )
-                )
+                response = client.models.generate_content(model=model, contents=[{"role": "user", "parts": [{"text": system_prompt + "\n" + user_message}]}], config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=4096, response_mime_type="application/json"))
                 if response and response.text:
                     content = response.text.strip()
                     if len(content) >= 10:
@@ -1649,21 +1043,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                 else:
                     logger.warning(f"   ⚠️ Gemini réponse vide")
             else:
-                payload = {
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_message}
-                    ],
-                    "temperature": 0.1,
-                    "max_tokens": 4096,
-                    "timeout": IA_MODEL_TIMEOUT,
-                    "extra_headers": {
-                        "HTTP-Referer": "https://recrutment.onrender.com",
-                        "X-Title": "RecrutBank CV Analyzer"
-                    },
-                    "response_format": {"type": "json_object"}
-                }
+                payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}], "temperature": 0.1, "max_tokens": 4096, "timeout": IA_MODEL_TIMEOUT, "extra_headers": {"HTTP-Referer": "https://recrutment.onrender.com", "X-Title": "RecrutBank CV Analyzer"}, "response_format": {"type": "json_object"}}
                 logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
                 response = client.chat.completions.create(**payload)
                 if response is None:
@@ -1696,11 +1076,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
         except Exception as e:
             error_str = str(e).lower()
             logger.warning(f"   ⚠️ Erreur (tentative {attempt + 1}): {e}")
-            is_retryable = any(kw in error_str for kw in [
-                "429", "rate limit", "timeout", "timed out",
-                "connection", "503", "502", "504", "too many requests",
-                "resource_exhausted", "quota"
-            ])
+            is_retryable = any(kw in error_str for kw in ["429", "rate limit", "timeout", "timed out", "connection", "503", "502", "504", "too many requests", "resource_exhausted", "quota"])
             if is_retryable and attempt < IA_MAX_RETRIES - 1:
                 wait_time = min(2 ** attempt * 5, 30)
                 logger.info(f"   🔄 Retry dans {wait_time}s...")
@@ -1709,8 +1085,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
             elif attempt == IA_MAX_RETRIES - 1:
                 logger.error(f"   ❌ Échec après {IA_MAX_RETRIES} tentatives")
                 return None
-            else:
-                return None
+            else: return None
     return None
 
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
@@ -1725,21 +1100,13 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         return None
     grille = GRILLE.get(poste, {})
     system_prompt, user_message = build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list)
-    if not system_prompt or not user_message:
-        return None
+    if not system_prompt or not user_message: return None
     result_text = None
     used_model = None
     for model_config in ACTIVE_MODELS:
         with _ia_semaphore:
             logger.info(f"🔄 Tentative avec {model_config['name']}...")
-            result_text = call_ia_model(
-                model_config["client"],
-                model_config["model"],
-                system_prompt,
-                user_message,
-                supports_reasoning=model_config.get("supports_reasoning", False),
-                is_gemini=model_config.get("is_gemini", False)
-            )
+            result_text = call_ia_model(model_config["client"], model_config["model"], system_prompt, user_message, supports_reasoning=model_config.get("supports_reasoning", False), is_gemini=model_config.get("is_gemini", False))
             if result_text and len(result_text.strip()) > 50:
                 used_model = model_config["name"]
                 logger.info(f"✅ Analyse reussie avec {used_model}")
@@ -1759,32 +1126,24 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     score_max_total = grille.get('score_max_total', 14)
     for key, max_val in max_scores.items():
         val = sous_scores.get(key, 0)
-        try:
-            val = int(val)
-        except (ValueError, TypeError):
-            val = 0
-        if val > max_val:
-            val = max_val
-        if val < 0:
-            val = 0
+        try: val = int(val)
+        except (ValueError, TypeError): val = 0
+        if val > max_val: val = max_val
+        if val < 0: val = 0
         sous_scores[key] = val
     points_forts_raw = analyse.get('points_forts', [])
     flags_elim_raw = analyse.get('flags_eliminatoires', [])
-    sous_scores, coherence_applied = enforce_score_consistency(
-        sous_scores, points_forts_raw, flags_elim_raw, grille, poste
-    )
+    sous_scores, coherence_applied = enforce_score_consistency(sous_scores, points_forts_raw, flags_elim_raw, grille, poste)
     score_total = 0
     for key, max_val in max_scores.items():
         score_total += sous_scores.get(key, 0)
     score_total = min(score_max_total, max(0, score_total))
     flags_elim = flags_elim_raw
-    if not isinstance(flags_elim, list):
-        flags_elim = []
+    if not isinstance(flags_elim, list): flags_elim = []
     veritable_eliminatoire = grille.get('eliminatoire', [])
     flags_elim_corriges = []
     for flag in flags_elim:
-        if not isinstance(flag, str):
-            continue
+        if not isinstance(flag, str): continue
         for critere in veritable_eliminatoire:
             if critere.lower() in flag.lower() or flag.lower() in critere.lower():
                 flags_elim_corriges.append(flag)
@@ -1794,110 +1153,45 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     if not checklist or len(checklist) == 0:
         keys_list = list(max_scores.keys())
         checklist = {}
+        for i in range(7): checklist[f"elim_{i}"] = len(flags_elim) == 0
         for i in range(7):
-            checklist[f"elim_{i}"] = len(flags_elim) == 0
-        for i in range(7):
-            if i < len(keys_list):
-                checklist[f"verif_{i}"] = sous_scores.get(keys_list[i], 0) >= 1
-            else:
-                checklist[f"verif_{i}"] = False
+            if i < len(keys_list): checklist[f"verif_{i}"] = sous_scores.get(keys_list[i], 0) >= 1
+            else: checklist[f"verif_{i}"] = False
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
     decision = get_recommandation_from_score(score_total, flags_elim, score_max_total, seuils)
     statut = get_statut_from_decision(decision, flags_elim)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {
-        'poste': poste,
-        'score': score_total,
-        'score_max': score_max_total,
-        'decision': decision,
-        'statut': statut,
-        'flags_eliminatoires': flags_elim,
-        'sous_scores': sous_scores,
-        'checklist': checklist,
-        'points_forts': analyse.get('points_forts', []),
-        'points_vigilance': analyse.get('points_vigilance', []),
-        'synthese': analyse.get('synthese_recruteur', ''),
-        'score_breakdown': {
-            'score_final': score_total,
-            'score_max': score_max_total,
-            'decision': decision,
-            'statut': statut,
-            'sous_scores': sous_scores,
-            'seuils': seuils,
-            'chef_agence_detecte': profils.get('chef_agence', False),
-            'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False),
-            'local_corporate_detecte': profils.get('local_corporate', False),
-            'mrc_corporate_detecte': profils.get('mrc_corporate', False),
-            'cross_selling_detecte': profils.get('cross_selling', False),
-            'banking_years_detecte': banking_years,
-            'anglais_niveau': anglais_niveau,
-            'nb_eliminatoires': len(flags_elim),
-            'eliminatoires_passes': len(flags_elim) == 0,
-            'grille_version': 'v14.5-cdotchad-api',
-            'moteur': 'IA_100%',
-            'model_used': used_model,
-            'coherence_applied': coherence_applied
-        },
-        'analyse_details': {
-            'moteur': 'IA_100%',
-            'provider': used_model,
-            'model_used': used_model,
-            'sous_scores': sous_scores,
-            'flags_eliminatoires': flags_elim,
-            'points_forts': analyse.get('points_forts', []),
-            'points_vigilance': analyse.get('points_vigilance', []),
-            'synthese_recruteur': analyse.get('synthese_recruteur', ''),
-            'profils_detectes': profils,
-            'banking_years': banking_years,
-            'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'),
-            'anglais_niveau': anglais_niveau,
-            'coherence_applied': coherence_applied
-        }
-    }
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v14.5-cdotchad-api', 'moteur': 'IA_100%', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'IA_100%', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
         if not force and not is_poste_actif(poste):
             logger.info(f"Analyse ignoree pour {token} — poste cloture : {poste}")
-            if supabase:
-                supabase.table('candidats').update({
-                    "analyse_status": "skipped_closed_post",
-                    "analyse_auto_date": datetime.datetime.now().isoformat()
-                }).eq('token', token).execute()
+            if supabase: supabase.table('candidats').update({"analyse_status": "skipped_closed_post", "analyse_auto_date": datetime.datetime.now().isoformat()}).eq('token', token).execute()
             return
         if isinstance(attestation_filenames, str):
-            try:
-                attestation_filenames = json.loads(attestation_filenames) if attestation_filenames else []
-            except Exception:
-                attestation_filenames = [attestation_filenames] if attestation_filenames else []
+            try: attestation_filenames = json.loads(attestation_filenames) if attestation_filenames else []
+            except Exception: attestation_filenames = [attestation_filenames] if attestation_filenames else []
         cv_text = ""
         if cv_filename:
             cv_bytes = download_file_from_supabase_robust(cv_filename)
             if cv_bytes:
                 cv_text = extract_text_robust_from_bytes(cv_bytes, cv_filename)
-                if len(cv_text) > MAX_TEXT_SIZE:
-                    cv_text = cv_text[:MAX_TEXT_SIZE]
+                if len(cv_text) > MAX_TEXT_SIZE: cv_text = cv_text[:MAX_TEXT_SIZE]
                 logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
         if not cv_text or len(cv_text.strip()) < 30:
             logger.warning(f"CV manquant ou vide pour {token}")
-            if supabase:
-                supabase.table('candidats').update({
-                    "score": "0",
-                    "decision": "Rejet - CV manquant",
-                    "statut": "rejete",
-                    "analyse_status": "error"
-                }).eq('token', token).execute()
+            if supabase: supabase.table('candidats').update({"score": "0", "decision": "Rejet - CV manquant", "statut": "rejete", "analyse_status": "error"}).eq('token', token).execute()
             return
         lm_text = ""
         if lettre_filename:
             lm_bytes = download_file_from_supabase_robust(lettre_filename)
             if lm_bytes:
                 lm_text = extract_text_robust_from_bytes(lm_bytes, lettre_filename)
-                if len(lm_text) > MAX_TEXT_SIZE:
-                    lm_text = lm_text[:MAX_TEXT_SIZE]
+                if len(lm_text) > MAX_TEXT_SIZE: lm_text = lm_text[:MAX_TEXT_SIZE]
                 logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
         att_texts = []
         for fn in (attestation_filenames or []):
@@ -1905,37 +1199,22 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
                 att_bytes = download_file_from_supabase_robust(fn)
                 if att_bytes:
                     t = extract_text_robust_from_bytes(att_bytes, fn)
-                    if t and len(t) > MAX_TEXT_SIZE:
-                        t = t[:MAX_TEXT_SIZE]
-                    if t:
-                        att_texts.append(t)
+                    if t and len(t) > MAX_TEXT_SIZE: t = t[:MAX_TEXT_SIZE]
+                    if t: att_texts.append(t)
         if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
             logger.error("❌ Aucun modele IA disponible - impossible d'analyser")
-            if supabase:
-                supabase.table('candidats').update({
-                    "score": "0",
-                    "decision": "Erreur - IA non disponible",
-                    "statut": "rejete",
-                    "analyse_status": "error"
-                }).eq('token', token).execute()
+            if supabase: supabase.table('candidats').update({"score": "0", "decision": "Erreur - IA non disponible", "statut": "rejete", "analyse_status": "error"}).eq('token', token).execute()
             return
         if supabase:
             try:
-                supabase.table('candidats').update({
-                    "analyse_status": "analyzing",
-                    "analyse_auto_date": datetime.datetime.now().isoformat()
-                }).eq('token', token).execute()
+                supabase.table('candidats').update({"analyse_status": "analyzing", "analyse_auto_date": datetime.datetime.now().isoformat()}).eq('token', token).execute()
                 logger.info(f"📝 Statut 'analyzing' sauvegardé pour {token}")
             except Exception as e:
                 logger.warning(f"⚠️ Sauvegarde statut 'analyzing' échouée (non bloquant): {e}")
         result = analyze_cv_with_ia_only(cv_text, lm_text, att_texts, poste)
         if not result:
             logger.error(f"❌ Analyse IA echouee pour {token} (tous les modeles)")
-            if supabase:
-                supabase.table('candidats').update({
-                    "analyse_status": "error",
-                    "analyse_error": "L'analyse IA a echoue avec tous les modeles"
-                }).eq('token', token).execute()
+            if supabase: supabase.table('candidats').update({"analyse_status": "error", "analyse_error": "L'analyse IA a echoue avec tous les modeles"}).eq('token', token).execute()
             return
         score = result.get('score', 0)
         score_max = result.get('score_max', 14)
@@ -1950,17 +1229,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         synthese = result.get('synthese', '')
         analyse_details = result.get('analyse_details', {})
         if supabase:
-            update_data = {
-                "score": str(score),
-                "decision": decision,
-                "statut": statut,
-                "analyse_status": "completed",
-                "analyse_auto_date": datetime.datetime.now().isoformat(),
-                "flags_eliminatoires": json.dumps(flags_elim, ensure_ascii=False),
-                "score_breakdown": json.dumps(score_breakdown, ensure_ascii=False),
-                "analyse_details": json.dumps(analyse_details, ensure_ascii=False),
-                "checklist": json.dumps(checklist, ensure_ascii=False)
-            }
+            update_data = {"score": str(score), "decision": decision, "statut": statut, "analyse_status": "completed", "analyse_auto_date": datetime.datetime.now().isoformat(), "flags_eliminatoires": json.dumps(flags_elim, ensure_ascii=False), "score_breakdown": json.dumps(score_breakdown, ensure_ascii=False), "analyse_details": json.dumps(analyse_details, ensure_ascii=False), "checklist": json.dumps(checklist, ensure_ascii=False)}
             supabase.table('candidats').update(update_data).eq('token', token).execute()
         model_used = analyse_details.get('model_used', 'Inconnu')
         coherence_flag = " [COHÉRENCE FORCÉE]" if score_breakdown.get('coherence_applied') else ""
@@ -1970,20 +1239,14 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         traceback.print_exc()
         logger.error(f"Erreur analyse {token}: {str(e)}")
         if supabase:
-            try:
-                supabase.table('candidats').update({
-                    "analyse_status": "error",
-                    "analyse_error": str(e)
-                }).eq('token', token).execute()
-            except:
-                pass
+            try: supabase.table('candidats').update({"analyse_status": "error", "analyse_error": str(e)}).eq('token', token).execute()
+            except: pass
 
 # =====================================================================
 # FONCTIONS DE GÉNÉRATION DE RAPPORTS (Excel, CSV, PDF, Word)
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
-    if not OPENPYXL_AVAILABLE:
-        return None
+    if not OPENPYXL_AVAILABLE: return None
     try:
         sorted_candidats = sort_candidats(candidats)
         wb = Workbook()
@@ -2020,13 +1283,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_exec['A4'].value = "📊 INDICATEURS CLÉS"
         ws_exec['A4'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
         ws_exec['A4'].alignment = Alignment(horizontal="left", vertical="center")
-        kpi_data = [
-            ("Total Candidatures", total, primary_blue),
-            ("Retenus (Shortlist)", retenus, success_green),
-            ("En Entretien", entretien, warning_orange),
-            ("Rejetés", rejetes, danger_red),
-            ("En Attente", en_attente, accent_blue),
-        ]
+        kpi_data = [("Total Candidatures", total, primary_blue), ("Retenus (Shortlist)", retenus, success_green), ("En Entretien", entretien, warning_orange), ("Rejetés", rejetes, danger_red), ("En Attente", en_attente, accent_blue)]
         row = 6
         for label, value, color in kpi_data:
             ws_exec.merge_cells(f'A{row}:C{row}')
@@ -2096,18 +1353,9 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             if statut == "retenu": statut_visual = "[RETENU]"
             elif statut == "entretien": statut_visual = "[ENTRETIEN]"
             elif statut == "rejete": statut_visual = "[REJETE]"
-            try:
-                score = float(c.get('score', 0))
-            except:
-                score = 0.0
-            row_data = [
-                rank, c.get('numero_dossier', ''), f"{c.get('nom', '')} {c.get('prenom', '')}",
-                c.get('email', ''), c.get('telephone', ''), c.get('poste', ''),
-                statut_visual, score, c.get('decision', ''),
-                synthese[:300] + "..." if len(synthese) > 300 else synthese,
-                " | ".join(points_forts[:3]) if points_forts else "",
-                " | ".join(points_vigilance[:3]) if points_vigilance else ""
-            ]
+            try: score = float(c.get('score', 0))
+            except: score = 0.0
+            row_data = [rank, c.get('numero_dossier', ''), f"{c.get('nom', '')} {c.get('prenom', '')}", c.get('email', ''), c.get('telephone', ''), c.get('poste', ''), statut_visual, score, c.get('decision', ''), synthese[:300] + "..." if len(synthese) > 300 else synthese, " | ".join(points_forts[:3]) if points_forts else "", " | ".join(points_vigilance[:3]) if points_vigilance else ""]
             for col_idx, val in enumerate(row_data, 1):
                 cell = ws.cell(row=row_idx, column=col_idx, value=val)
                 cell.font = Font(color=dark_gray, name="Calibri", size=10)
@@ -2126,15 +1374,11 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                         cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
                         cell.font = Font(color=accent_blue, bold=True, name="Calibri")
                 if col_idx == 8:
-                    if score >= 11:
-                        cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
-                    elif score >= 7:
-                        cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
-                    else:
-                        cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
+                    if score >= 11: cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
+                    elif score >= 7: cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
+                    else: cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-                if col_idx in [1, 2]:
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                if col_idx in [1, 2]: cell.alignment = Alignment(horizontal="center", vertical="center")
             ws.row_dimensions[row_idx].height = 45
             row_idx += 1
         ws.auto_filter.ref = f"A1:L{row_idx-1}"
@@ -2149,14 +1393,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_stats[f'A{row}'].value = "RÉPARTITION PAR STATUT"
         ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray)
         row += 1
-        stats_data = [
-            ("Statut", "Nombre", "Pourcentage"),
-            ("Retenus", retenus, f"{(retenus/total*100):.1f}%" if total > 0 else "0%"),
-            ("En Entretien", entretien, f"{(entretien/total*100):.1f}%" if total > 0 else "0%"),
-            ("Rejetés", rejetes, f"{(rejetes/total*100):.1f}%" if total > 0 else "0%"),
-            ("En Attente", en_attente, f"{(en_attente/total*100):.1f}%" if total > 0 else "0%"),
-            ("TOTAL", total, "100%")
-        ]
+        stats_data = [("Statut", "Nombre", "Pourcentage"), ("Retenus", retenus, f"{(retenus/total*100):.1f}%" if total > 0 else "0%"), ("En Entretien", entretien, f"{(entretien/total*100):.1f}%" if total > 0 else "0%"), ("Rejetés", rejetes, f"{(rejetes/total*100):.1f}%" if total > 0 else "0%"), ("En Attente", en_attente, f"{(en_attente/total*100):.1f}%" if total > 0 else "0%"), ("TOTAL", total, "100%")]
         for i, (label, val, pct) in enumerate(stats_data):
             ws_stats[f'A{row+i}'].value = label
             ws_stats[f'B{row+i}'].value = val
@@ -2231,16 +1468,11 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
         if points_forts: motif_parts.append(f"FORTS: {', '.join(points_forts[:2])}")
         motif = " | ".join(motif_parts) if motif_parts else "Analyse en cours..."
         synthese_courte = (synthese[:150] + "...") if len(synthese) > 150 else synthese
-        writer.writerow([
-            rank, c.get('numero_dossier', ''), c.get('nom', ''), c.get('prenom', ''),
-            c.get('email', ''), c.get('telephone', ''), c.get('poste', ''),
-            statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif
-        ])
+        writer.writerow([rank, c.get('numero_dossier', ''), c.get('nom', ''), c.get('prenom', ''), c.get('email', ''), c.get('telephone', ''), c.get('poste', ''), statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif])
     return output.getvalue()
 
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
-    if not REPORTLAB_AVAILABLE:
-        return None
+    if not REPORTLAB_AVAILABLE: return None
     try:
         sorted_candidats = sort_candidats(candidats)
         buf = io.BytesIO()
@@ -2266,63 +1498,29 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
         if not sorted_candidats:
             story.append(Paragraph("Aucun candidat trouvé.", styles['Normal']))
         else:
-            data = [[
-                Paragraph("<b>Rang</b>", header_style),
-                Paragraph("<b>N°</b>", header_style),
-                Paragraph("<b>Nom</b>", header_style),
-                Paragraph("<b>Prénom</b>", header_style),
-                Paragraph("<b>Poste</b>", header_style),
-                Paragraph("<b>Statut</b>", header_style),
-                Paragraph("<b>Score</b>", header_style),
-                Paragraph("<b>Synthèse / Motifs</b>", header_style)
-            ]]
+            data = [[Paragraph("<b>Rang</b>", header_style), Paragraph("<b>N°</b>", header_style), Paragraph("<b>Nom</b>", header_style), Paragraph("<b>Prénom</b>", header_style), Paragraph("<b>Poste</b>", header_style), Paragraph("<b>Statut</b>", header_style), Paragraph("<b>Score</b>", header_style), Paragraph("<b>Synthèse / Motifs</b>", header_style)]]
             rank = 1
             for c in sorted_candidats[:200]:
                 statut = c.get('statut', 'en_attente')
-                try:
-                    score = float(c.get('score', 0))
-                except:
-                    score = 0.0
+                try: score = float(c.get('score', 0))
+                except: score = 0.0
                 analyse_details = c.get('analyse_details_parsed', {})
                 synthese = analyse_details.get('synthese_recruteur', '')
                 flags_elim = analyse_details.get('flags_eliminatoires', [])
-                if statut == 'retenu':
-                    statut_text = '<font color="#10B981"><b>[RETENU]</b></font>'
-                elif statut == 'entretien':
-                    statut_text = '<font color="#F59E0B"><b>[ENTRETIEN]</b></font>'
-                elif statut == 'rejete':
-                    statut_text = '<font color="#EF4444"><b>[REJETE]</b></font>'
-                else:
-                    statut_text = '<font color="#3B82F6">[EN ATTENTE]</font>'
+                if statut == 'retenu': statut_text = '<font color="#10B981"><b>[RETENU]</b></font>'
+                elif statut == 'entretien': statut_text = '<font color="#F59E0B"><b>[ENTRETIEN]</b></font>'
+                elif statut == 'rejete': statut_text = '<font color="#EF4444"><b>[REJETE]</b></font>'
+                else: statut_text = '<font color="#3B82F6">[EN ATTENTE]</font>'
                 if score >= 11: score_color = "#10B981"
                 elif score >= 7: score_color = "#F59E0B"
                 else: score_color = "#EF4444"
                 motif_court = synthese[:150] + "..." if len(synthese) > 150 else synthese
                 if flags_elim: motif_court = "ELIMINATOIRE: " + flags_elim[0] + " | " + motif_court
-                data.append([
-                    Paragraph(str(rank), cell_center),
-                    Paragraph(str(c.get('numero_dossier', '')), cell_center),
-                    Paragraph(str(c.get('nom', ''))[:15], cell_style),
-                    Paragraph(str(c.get('prenom', ''))[:15], cell_style),
-                    Paragraph(str(c.get('poste', ''))[:20], cell_style),
-                    Paragraph(statut_text, cell_center),
-                    Paragraph(f'<font color="{score_color}"><b>{score:.1f}</b></font>', cell_center),
-                    Paragraph(motif_court, cell_style)
-                ])
+                data.append([Paragraph(str(rank), cell_center), Paragraph(str(c.get('numero_dossier', '')), cell_center), Paragraph(str(c.get('nom', ''))[:15], cell_style), Paragraph(str(c.get('prenom', ''))[:15], cell_style), Paragraph(str(c.get('poste', ''))[:20], cell_style), Paragraph(statut_text, cell_center), Paragraph(f'<font color="{score_color}"><b>{score:.1f}</b></font>', cell_center), Paragraph(motif_court, cell_style)])
                 rank += 1
             col_widths = [1.2*cm, 1.5*cm, 2.8*cm, 2.8*cm, 4.0*cm, 2.5*cm, 1.5*cm, 7.5*cm]
             table = Table(data, colWidths=col_widths, repeatRows=1)
-            table.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
-                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
-                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#FFFFFF'), colors.HexColor('#F8FAFC')]),
-                ('TOPPADDING', (0, 0), (-1, -1), 6),
-                ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-            ]))
+            table.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')), ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('ALIGN', (0, 0), (-1, 0), 'CENTER'), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')), ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#FFFFFF'), colors.HexColor('#F8FAFC')]), ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)]))
             story.append(table)
             story.append(Spacer(1, 0.3*cm))
             story.append(Paragraph(f"<b>Total:</b> {len(sorted_candidats)} candidat(s)", styles['Normal']))
@@ -2334,8 +1532,7 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
         return None
 
 def generate_word_report_enhanced(candidats, poste_filter=""):
-    if not DOCX_AVAILABLE:
-        return None
+    if not DOCX_AVAILABLE: return None
     try:
         from docx.shared import Pt, Inches, RGBColor
         from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -2348,8 +1545,7 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
         font.size = Pt(10)
         title = doc.add_heading('RAPPORT DE CANDIDATURES', 0)
         title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        for run in title.runs:
-            run.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
+        for run in title.runs: run.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
         subtitle = doc.add_paragraph(f"Poste: {poste_filter if poste_filter else 'Tous les postes'} | Généré le {datetime.datetime.now().strftime('%d/%m/%Y à %H:%M')}")
         subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
         subtitle.runs[0].font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
@@ -2391,10 +1587,8 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
             elif statut == 'entretien': row_cells[4].text = '[ENTRETIEN]'
             elif statut == 'rejete': row_cells[4].text = '[REJETE]'
             else: row_cells[4].text = '[EN ATTENTE]'
-            try:
-                row_cells[5].text = f"{float(c.get('score', 0)):.1f}"
-            except:
-                row_cells[5].text = '0'
+            try: row_cells[5].text = f"{float(c.get('score', 0)):.1f}"
+            except: row_cells[5].text = '0'
             row_cells[6].text = synthese
         buf = io.BytesIO()
         doc.save(buf)
@@ -2418,17 +1612,14 @@ def get_postes_actifs():
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
     g = GRILLE.get(poste)
-    if not g:
-        return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
+    if not g: return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
     return jsonify(g), 200
 
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 def login():
-    if request.method == 'OPTIONS':
-        return '', 204
+    if request.method == 'OPTIONS': return '', 204
     data = request.get_json(silent=True)
-    if not data:
-        return jsonify({'error': 'JSON manquant'}), 400
+    if not data: return jsonify({'error': 'JSON manquant'}), 400
     email = data.get('email', '').strip().lower()
     password = data.get('password', '')
     hashed_password = hash_pwd(password)
@@ -2439,11 +1630,7 @@ def login():
                 recruteur = response.data[0]
                 if recruteur.get('password') == hashed_password:
                     access_token = create_access_token(identity=str(recruteur['id']))
-                    return jsonify({
-                        'token': access_token,
-                        'nom': recruteur.get('nom', 'Recruteur'),
-                        'email': recruteur.get('email', email)
-                    }), 200
+                    return jsonify({'token': access_token, 'nom': recruteur.get('nom', 'Recruteur'), 'email': recruteur.get('email', email)}), 200
         except Exception as e:
             logger.error(f"Erreur login: {e}")
     return jsonify({'error': 'Identifiants incorrects'}), 401
@@ -2451,19 +1638,16 @@ def login():
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
     try:
-        if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY:
-            return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
+        if request.headers.get('X-API-KEY') != CDOTCHAD_API_KEY: return jsonify({'error': 'Acces refuse. Cle API invalide.'}), 401
         nom = (request.form.get('nom') or '').strip()
         prenom = (request.form.get('prenom') or '').strip()
         email = (request.form.get('email') or '').strip().lower()
         telephone = (request.form.get('telephone') or '').strip()
         poste = (request.form.get('poste') or '').strip()
-        if not nom or not prenom or not email or poste not in POSTES:
-            return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
+        if not nom or not prenom or not email or poste not in POSTES: return jsonify({'error': 'Champs obligatoires manquants ou poste invalide'}), 400
         if supabase:
             existing = supabase.table('candidats').select('*').eq('email', email).eq('poste', poste).execute()
-            if existing.data and len(existing.data) > 0:
-                return jsonify({'error': f'Vous avez deja soumis une candidature pour le poste "{poste}".'}), 409
+            if existing.data and len(existing.data) > 0: return jsonify({'error': f'Vous avez deja soumis une candidature pour le poste "{poste}".'}), 409
             all_candidats = supabase.table('candidats').select('numero_dossier').eq('poste', poste).execute()
             max_num = 0
             for c in all_candidats.data:
@@ -2471,10 +1655,8 @@ def postuler():
                 if existing_num:
                     try:
                         num_val = int(existing_num)
-                        if num_val > max_num:
-                            max_num = num_val
-                    except ValueError:
-                        pass
+                        if num_val > max_num: max_num = num_val
+                    except ValueError: pass
             new_num = max_num + 1
             numero_dossier = str(new_num)
             def save_file_to_supabase(field, suffix):
@@ -2486,49 +1668,24 @@ def postuler():
                     return result if result else ''
                 return ''
             cv_filename = save_file_to_supabase('cv', 'cv')
-            if request.files.get('cv') and not cv_filename:
-                return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
+            if request.files.get('cv') and not cv_filename: return jsonify({'error': "Echec de l'envoi du CV, merci de reessayer."}), 500
             lettre_filename = save_file_to_supabase('lettre', 'lettre')
-            if request.files.get('lettre') and not lettre_filename:
-                return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
+            if request.files.get('lettre') and not lettre_filename: return jsonify({'error': "Echec de l'envoi de la lettre de motivation, merci de reessayer."}), 500
             att_filenames = []
             for f in request.files.getlist('attestation'):
                 if f and f.filename and allowed_file(f.filename):
                     ext = f.filename.rsplit('.', 1)[-1].lower()
                     blob_name = f"{uuid.uuid4().hex}_attestation.{ext}"
                     result = upload_file_to_supabase(f, blob_name, f.content_type)
-                    if result:
-                        att_filenames.append(blob_name)
+                    if result: att_filenames.append(blob_name)
             token = uuid.uuid4().hex
-            supabase.table('candidats').insert({
-                "token": token,
-                "nom": nom,
-                "prenom": prenom,
-                "email": email,
-                "telephone": telephone,
-                "poste": poste,
-                "numero_dossier": numero_dossier,
-                "cv_filename": cv_filename,
-                "lettre_filename": lettre_filename,
-                "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False),
-                "statut": "en_attente",
-                "note": "",
-                "score": "0",
-                "checklist": "",
-                "flags_eliminatoires": "",
-                "score_breakdown": "",
-                "analyse_status": "pending",
-                "date_candidature": datetime.datetime.now().isoformat()
-            }).execute()
+            supabase.table('candidats').insert({"token": token, "nom": nom, "prenom": prenom, "email": email, "telephone": telephone, "poste": poste, "numero_dossier": numero_dossier, "cv_filename": cv_filename, "lettre_filename": lettre_filename, "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False), "statut": "en_attente", "note": "", "score": "0", "checklist": "", "flags_eliminatoires": "", "score_breakdown": "", "analyse_status": "pending", "date_candidature": datetime.datetime.now().isoformat()}).execute()
             if is_poste_actif(poste):
                 threading.Thread(target=run_analysis_for_candidat, args=(token, cv_filename, lettre_filename, att_filenames, poste, False), daemon=True).start()
                 analyse_msg = f'Analyse automatique en cours avec {len(ACTIVE_MODELS)} modele(s) IA'
             else:
                 analyse_msg = 'Poste cloture — candidature enregistree sans analyse'
-                supabase.table('candidats').update({
-                    "analyse_status": "closed_post_no_analysis",
-                    "analyse_auto_date": datetime.datetime.now().isoformat()
-                }).eq('token', token).execute()
+                supabase.table('candidats').update({"analyse_status": "closed_post_no_analysis", "analyse_auto_date": datetime.datetime.now().isoformat()}).eq('token', token).execute()
             nom_complet = f"{prenom} {nom}".strip()
             sujet_confirmation = f"Confirmation de candidature – {poste}"
             corps_confirmation = f"""Bonjour {nom_complet},
@@ -2540,14 +1697,7 @@ Pour toute information : contact@cdotchad.com.
 Cordialement,
 L'equipe RecrutBank"""
             threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
-            return jsonify({
-                'message': 'Candidature soumise avec succes',
-                'token': token,
-                'numero_dossier': numero_dossier,
-                'analyse': analyse_msg,
-                'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture',
-                'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"
-            }), 201
+            return jsonify({'message': 'Candidature soumise avec succes', 'token': token, 'numero_dossier': numero_dossier, 'analyse': analyse_msg, 'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture', 'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"}), 201
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -2566,18 +1716,15 @@ def get_statut(token):
 @app.route('/api/recruteur/stats', methods=['GET'])
 @jwt_required()
 def get_stats():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').execute()
     keys = response.data if response.data else []
     stats = {"total": len(keys), "en_attente": 0, "retenu": 0, "rejete": 0, "entretien": 0, "by_poste": []}
     counts = {}
     for c in keys:
         statut = c.get('statut', 'en_attente')
-        if statut in stats:
-            stats[statut] += 1
-        else:
-            stats['en_attente'] += 1
+        if statut in stats: stats[statut] += 1
+        else: stats['en_attente'] += 1
         p = c.get('poste', 'Inconnu')
         counts[p] = counts.get(p, 0) + 1
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
@@ -2586,8 +1733,7 @@ def get_stats():
 @app.route('/api/recruteur/postes/stats', methods=['GET'])
 @jwt_required()
 def get_postes_stats():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').execute()
     keys = response.data if response.data else []
     actifs_count = 0
@@ -2602,21 +1748,7 @@ def get_postes_stats():
         else:
             clotures_count += 1
             par_poste_cloture[poste] = par_poste_cloture.get(poste, 0) + 1
-    return jsonify({
-        'total': len(keys),
-        'postes_actifs': {
-            'count': actifs_count,
-            'liste': POSTES_ACTIFS,
-            'par_poste': par_poste_actif,
-            'eligible_reanalyse': True
-        },
-        'postes_clotures': {
-            'count': clotures_count,
-            'liste': POSTES_CLOTURES,
-            'par_poste': par_poste_cloture,
-            'eligible_reanalyse': False
-        }
-    }), 200
+    return jsonify({'total': len(keys), 'postes_actifs': {'count': actifs_count, 'liste': POSTES_ACTIFS, 'par_poste': par_poste_actif, 'eligible_reanalyse': True}, 'postes_clotures': {'count': clotures_count, 'liste': POSTES_CLOTURES, 'par_poste': par_poste_cloture, 'eligible_reanalyse': False}}), 200
 
 @app.route('/api/recruteur/candidats', methods=['GET'])
 @jwt_required()
@@ -2625,35 +1757,27 @@ def list_candidats():
     statut_filter = request.args.get('statut', '')
     search = request.args.get('search', '').lower()
     min_score = request.args.get('min_score', type=int)
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').execute()
     all_candidats = response.data if response.data else []
     result = []
     for c in all_candidats:
         c['id'] = c.get('token', '')
-        if poste_filter and c.get('poste') != poste_filter:
-            continue
+        if poste_filter and c.get('poste') != poste_filter: continue
         if statut_filter:
             statut = c.get('statut', 'en_attente')
-            if statut != statut_filter:
-                continue
+            if statut != statut_filter: continue
         if min_score is not None:
             try:
-                if int(float(c.get('score', 0))) < min_score:
-                    continue
-            except (ValueError, TypeError):
-                continue
+                if int(float(c.get('score', 0))) < min_score: continue
+            except (ValueError, TypeError): continue
         if search:
             hay = (f"{c.get('nom','')} {c.get('prenom','')} {c.get('email','')} {c.get('poste','')} {c.get('numero_dossier','')}").lower()
-            if search not in hay:
-                continue
+            if search not in hay: continue
         for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
             if c.get(field):
-                try:
-                    c[f'{field}_parsed'] = json.loads(c[field])
-                except Exception:
-                    pass
+                try: c[f'{field}_parsed'] = json.loads(c[field])
+                except Exception: pass
         result.append(c)
     result = sort_candidats(result)
     return jsonify(result), 200
@@ -2661,93 +1785,61 @@ def list_candidats():
 @app.route('/api/recruteur/candidats/<token>', methods=['GET'])
 @jwt_required()
 def get_candidat_detail(token):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').eq('token', token).execute()
-    if not response.data or len(response.data) == 0:
-        return jsonify({'error': 'Candidat introuvable'}), 404
+    if not response.data or len(response.data) == 0: return jsonify({'error': 'Candidat introuvable'}), 404
     data = response.data[0]
     data['id'] = token
     if data.get('attestation_filenames'):
-        try:
-            data['attestation_filenames_parsed'] = json.loads(data['attestation_filenames'])
-        except Exception:
-            data['attestation_filenames_parsed'] = []
+        try: data['attestation_filenames_parsed'] = json.loads(data['attestation_filenames'])
+        except Exception: data['attestation_filenames_parsed'] = []
     for field in ['checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown']:
         if data.get(field):
-            try:
-                data[f'{field}_parsed'] = json.loads(data[field])
-            except Exception:
-                pass
+            try: data[f'{field}_parsed'] = json.loads(data[field])
+            except Exception: pass
     return jsonify(data), 200
 
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
 @jwt_required()
 def update_candidat(token):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').eq('token', token).execute()
-    if not response.data or len(response.data) == 0:
-        return jsonify({'error': 'Candidat introuvable'}), 404
+    if not response.data or len(response.data) == 0: return jsonify({'error': 'Candidat introuvable'}), 404
     data = request.get_json(silent=True) or {}
     statut = data.get('statut', 'en_attente')
     note = data.get('note', '')
-    if statut not in ('en_attente', 'retenu', 'rejete', 'entretien'):
-        return jsonify({'error': 'Statut invalide'}), 400
-    update_data = {
-        "statut": statut,
-        "note": note,
-        "decision_date": datetime.datetime.now().isoformat(),
-        "decided_by": get_jwt_identity()
-    }
-    if statut == "rejete":
-        update_data["decision"] = "Rejet - Decision du recruteur"
-    elif statut == "retenu":
-        update_data["decision"] = "Retenu - Decision du recruteur"
-    elif statut == "entretien":
-        update_data["decision"] = "Entretien - Decision du recruteur"
+    if statut not in ('en_attente', 'retenu', 'rejete', 'entretien'): return jsonify({'error': 'Statut invalide'}), 400
+    update_data = {"statut": statut, "note": note, "decision_date": datetime.datetime.now().isoformat(), "decided_by": get_jwt_identity()}
+    if statut == "rejete": update_data["decision"] = "Rejet - Decision du recruteur"
+    elif statut == "retenu": update_data["decision"] = "Retenu - Decision du recruteur"
+    elif statut == "entretien": update_data["decision"] = "Entretien - Decision du recruteur"
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
 
 @app.route('/api/recruteur/candidats/<token>/analyze', methods=['POST'])
 @jwt_required()
 def trigger_analyze(token):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('*').eq('token', token).execute()
-    if not response.data or len(response.data) == 0:
-        return jsonify({'error': 'Candidat introuvable'}), 404
+    if not response.data or len(response.data) == 0: return jsonify({'error': 'Candidat introuvable'}), 404
     data = response.data[0]
     cv_fn = data.get('cv_filename')
     lm_fn = data.get('lettre_filename')
     att_raw = data.get('attestation_filenames', '[]')
     poste = data.get('poste')
-    if not cv_fn:
-        return jsonify({'error': 'CV manquant pour analyse'}), 400
+    if not cv_fn: return jsonify({'error': 'CV manquant pour analyse'}), 400
     force = request.args.get('force', '0') == '1'
     if not force and not is_poste_actif(poste):
-        return jsonify({
-            'error': f'Le poste "{poste}" est cloture. Utilisez ?force=1 pour forcer l\'analyse.',
-            'poste': poste,
-            'statut': 'cloture'
-        }), 403
-    supabase.table('candidats').update({
-        "analyse_status": "pending",
-        "analyse_manual_trigger": datetime.datetime.now().isoformat()
-    }).eq('token', token).execute()
+        return jsonify({'error': f'Le poste "{poste}" est cloture. Utilisez ?force=1 pour forcer l\'analyse.', 'poste': poste, 'statut': 'cloture'}), 403
+    supabase.table('candidats').update({"analyse_status": "pending", "analyse_manual_trigger": datetime.datetime.now().isoformat()}).eq('token', token).execute()
     threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, force), daemon=True).start()
-    return jsonify({
-        'message': f'Analyse relancee avec {len(ACTIVE_MODELS)} modele(s) IA',
-        'token': token,
-        'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
-    }), 202
+    return jsonify({'message': f'Analyse relancee avec {len(ACTIVE_MODELS)} modele(s) IA', 'token': token, 'ia_engine': f"{len(ACTIVE_MODELS)} modeles"}), 202
 
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
 @jwt_required()
 def get_reanalyze_status():
     try:
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
+        if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('token, poste, analyse_status, analyse_auto_date').execute()
         keys = response.data if response.data else []
         active_candidates = [d for d in keys if d.get('poste') in POSTES_ACTIFS]
@@ -2756,19 +1848,10 @@ def get_reanalyze_status():
         in_progress = False
         for data in active_candidates:
             status = data.get('analyse_status', 'pending')
-            if status in status_counts:
-                status_counts[status] += 1
-            if status in ('reanalyzing', 'analyzing', 'pending'):
-                in_progress = True
+            if status in status_counts: status_counts[status] += 1
+            if status in ('reanalyzing', 'analyzing', 'pending'): in_progress = True
         processed = status_counts.get('completed', 0) + status_counts.get('error', 0)
-        return jsonify({
-            'total': total,
-            'processed': processed,
-            'in_progress': in_progress,
-            'status_counts': status_counts,
-            'postes_concernes': POSTES_ACTIFS,
-            'timestamp': datetime.datetime.now().isoformat()
-        }), 200
+        return jsonify({'total': total, 'processed': processed, 'in_progress': in_progress, 'status_counts': status_counts, 'postes_concernes': POSTES_ACTIFS, 'timestamp': datetime.datetime.now().isoformat()}), 200
     except Exception as e:
         logger.error(f"Erreur reanalyze-status: {e}")
         return jsonify({'error': str(e)}), 500
@@ -2777,29 +1860,18 @@ def get_reanalyze_status():
 @jwt_required()
 def reanalyze_one_candidate(token):
     try:
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
+        if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('*').eq('token', token).execute()
-        if not response.data or len(response.data) == 0:
-            return jsonify({'error': 'Candidat introuvable'}), 404
+        if not response.data or len(response.data) == 0: return jsonify({'error': 'Candidat introuvable'}), 404
         data = response.data[0]
         poste = data.get('poste')
         if not is_poste_actif(poste):
-            return jsonify({
-                'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.',
-                'poste': poste,
-                'statut': 'cloture'
-            }), 403
+            return jsonify({'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.', 'poste': poste, 'statut': 'cloture'}), 403
         cv_fn = data.get('cv_filename')
-        if not cv_fn:
-            return jsonify({'error': 'CV manquant pour analyse'}), 400
+        if not cv_fn: return jsonify({'error': 'CV manquant pour analyse'}), 400
         lm_fn = data.get('lettre_filename')
         att_raw = data.get('attestation_filenames', '[]')
-        supabase.table('candidats').update({
-            "analyse_status": "reanalyzing",
-            "reanalyze_trigger": datetime.datetime.now().isoformat(),
-            "reanalyze_reason": "Reanalyse manuelle (un seul candidat)"
-        }).eq('token', token).execute()
+        supabase.table('candidats').update({"analyse_status": "reanalyzing", "reanalyze_trigger": datetime.datetime.now().isoformat(), "reanalyze_reason": "Reanalyse manuelle (un seul candidat)"}).eq('token', token).execute()
         threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, True), daemon=True).start()
         return jsonify({'message': 'Reanalyse lancee (multi-modeles IA)', 'token': token, 'poste': poste}), 202
     except Exception as e:
@@ -2810,29 +1882,17 @@ def reanalyze_one_candidate(token):
 @jwt_required()
 def reanalyze_all_candidates():
     try:
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
+        if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('*').execute()
         keys = response.data if response.data else []
-        if not keys:
-            return jsonify({'message': 'Aucune candidature a reanalyser'}), 200
+        if not keys: return jsonify({'message': 'Aucune candidature a reanalyser'}), 200
         candidates_to_reanalyze = [data for data in keys if data.get('poste') in POSTES_ACTIFS and data.get('cv_filename')]
         candidates_skipped = len(keys) - len(candidates_to_reanalyze)
-        if not candidates_to_reanalyze:
-            return jsonify({
-                'message': 'Aucun candidat sur poste actif avec CV a reanalyser',
-                'skipped_closed_posts': candidates_skipped
-            }), 200
+        if not candidates_to_reanalyze: return jsonify({'message': 'Aucun candidat sur poste actif avec CV a reanalyser', 'skipped_closed_posts': candidates_skipped}), 200
         now_iso = datetime.datetime.now().isoformat()
         for c in candidates_to_reanalyze:
-            try:
-                supabase.table('candidats').update({
-                    "analyse_status": "reanalyzing",
-                    "reanalyze_trigger": now_iso,
-                    "reanalyze_reason": "Reanalyse parallellisee (postes actifs)"
-                }).eq('token', c.get('token')).execute()
-            except Exception:
-                pass
+            try: supabase.table('candidats').update({"analyse_status": "reanalyzing", "reanalyze_trigger": now_iso, "reanalyze_reason": "Reanalyse parallellisee (postes actifs)"}).eq('token', c.get('token')).execute()
+            except Exception: pass
         def analyze_one(data):
             try:
                 token = data.get('token')
@@ -2840,12 +1900,10 @@ def reanalyze_all_candidates():
                 lm_fn = data.get('lettre_filename')
                 att_raw = data.get('attestation_filenames', '[]')
                 poste = data.get('poste')
-                if not cv_fn:
-                    return (token, False, "CV manquant")
+                if not cv_fn: return (token, False, "CV manquant")
                 run_analysis_for_candidat(token, cv_fn, lm_fn, att_raw, poste, False)
                 return (token, True, "OK")
-            except Exception as e:
-                return (data.get('token'), False, str(e))
+            except Exception as e: return (data.get('token'), False, str(e))
         MAX_WORKERS = min(8, len(candidates_to_reanalyze))
         logger.info(f"Reanalyse parallele : {len(candidates_to_reanalyze)} candidats, {MAX_WORKERS} workers")
         start_time = time.time()
@@ -2856,23 +1914,12 @@ def reanalyze_all_candidates():
             for future in as_completed(futures):
                 try:
                     token, success, msg = future.result(timeout=300)
-                    if success:
-                        reanalyzed_count += 1
-                    else:
-                        errors.append(f"Token {token}: {msg}")
-                except Exception as e:
-                    errors.append(f"Timeout ou erreur: {str(e)}")
+                    if success: reanalyzed_count += 1
+                    else: errors.append(f"Token {token}: {msg}")
+                except Exception as e: errors.append(f"Timeout ou erreur: {str(e)}")
         elapsed = time.time() - start_time
         gc.collect()
-        return jsonify({
-            'message': f'Reanalyse terminee en {elapsed:.1f}s',
-            'reanalyzed_count': reanalyzed_count,
-            'total_candidates': len(candidates_to_reanalyze),
-            'skipped_closed_posts': candidates_skipped,
-            'workers_used': MAX_WORKERS,
-            'elapsed_seconds': round(elapsed, 1),
-            'errors': errors[:10]
-        }), 202
+        return jsonify({'message': f'Reanalyse terminee en {elapsed:.1f}s', 'reanalyzed_count': reanalyzed_count, 'total_candidates': len(candidates_to_reanalyze), 'skipped_closed_posts': candidates_skipped, 'workers_used': MAX_WORKERS, 'elapsed_seconds': round(elapsed, 1), 'errors': errors[:10]}), 202
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -2881,47 +1928,30 @@ def reanalyze_all_candidates():
 @app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
 @jwt_required()
 def reanalyze_by_poste(poste):
-    if poste not in POSTES:
-        return jsonify({'error': f'Poste inconnu: {poste}'}), 400
+    if poste not in POSTES: return jsonify({'error': f'Poste inconnu: {poste}'}), 400
     if not is_poste_actif(poste):
-        return jsonify({
-            'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.',
-            'poste': poste,
-            'statut': 'cloture',
-            'postes_actifs': POSTES_ACTIFS
-        }), 403
+        return jsonify({'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.', 'poste': poste, 'statut': 'cloture', 'postes_actifs': POSTES_ACTIFS}), 403
     try:
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
+        if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('*').eq('poste', poste).execute()
         keys = response.data if response.data else []
-        if not keys:
-            return jsonify({'message': f'Aucune candidature pour le poste "{poste}"'}), 200
+        if not keys: return jsonify({'message': f'Aucune candidature pour le poste "{poste}"'}), 200
         candidates_with_cv = [k for k in keys if k.get('cv_filename')]
-        if not candidates_with_cv:
-            return jsonify({'message': f'Aucun CV trouve pour le poste "{poste}"'}), 200
+        if not candidates_with_cv: return jsonify({'message': f'Aucun CV trouve pour le poste "{poste}"'}), 200
         now_iso = datetime.datetime.now().isoformat()
         for data in candidates_with_cv:
-            try:
-                supabase.table('candidats').update({
-                    "analyse_status": "reanalyzing",
-                    "reanalyze_trigger": now_iso,
-                    "reanalyze_reason": f"Reanalyse manuelle parallele : {poste}"
-                }).eq('token', data.get('token')).execute()
-            except Exception:
-                pass
+            try: supabase.table('candidats').update({"analyse_status": "reanalyzing", "reanalyze_trigger": now_iso, "reanalyze_reason": f"Reanalyse manuelle parallele : {poste}"}).eq('token', data.get('token')).execute()
+            except Exception: pass
         def analyze_one(data):
             try:
                 token = data.get('token')
                 cv_fn = data.get('cv_filename')
                 lm_fn = data.get('lettre_filename')
                 att_raw = data.get('attestation_filenames', '[]')
-                if not cv_fn:
-                    return (token, False, "CV manquant")
+                if not cv_fn: return (token, False, "CV manquant")
                 run_analysis_for_candidat(token, cv_fn, lm_fn, att_raw, poste, True)
                 return (token, True, "OK")
-            except Exception as e:
-                return (data.get('token'), False, str(e))
+            except Exception as e: return (data.get('token'), False, str(e))
         MAX_WORKERS = min(8, len(candidates_with_cv))
         start_time = time.time()
         reanalyzed_count = 0
@@ -2931,24 +1961,12 @@ def reanalyze_by_poste(poste):
             for future in as_completed(futures):
                 try:
                     token, success, msg = future.result(timeout=300)
-                    if success:
-                        reanalyzed_count += 1
-                    else:
-                        errors.append(f"Token {token}: {msg}")
-                except Exception as e:
-                    errors.append(f"Erreur: {str(e)}")
+                    if success: reanalyzed_count += 1
+                    else: errors.append(f"Token {token}: {msg}")
+                except Exception as e: errors.append(f"Erreur: {str(e)}")
         elapsed = time.time() - start_time
         gc.collect()
-        return jsonify({
-            'message': f'Reanalyse terminee pour le poste "{poste}"',
-            'poste': poste,
-            'statut': 'actif',
-            'reanalyzed_count': reanalyzed_count,
-            'total_candidates': len(candidates_with_cv),
-            'workers_used': MAX_WORKERS,
-            'elapsed_seconds': round(elapsed, 1),
-            'errors': errors[:10]
-        }), 202
+        return jsonify({'message': f'Reanalyse terminee pour le poste "{poste}"', 'poste': poste, 'statut': 'actif', 'reanalyzed_count': reanalyzed_count, 'total_candidates': len(candidates_with_cv), 'workers_used': MAX_WORKERS, 'elapsed_seconds': round(elapsed, 1), 'errors': errors[:10]}), 202
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -2957,44 +1975,28 @@ def reanalyze_by_poste(poste):
 @app.route('/api/recruteur/cleanup-closed', methods=['POST'])
 @jwt_required()
 def cleanup_closed_statuses():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     response = supabase.table('candidats').select('token, poste, analyse_status').execute()
     fixed = 0
     for row in (response.data or []):
         if row.get('poste') in POSTES_CLOTURES and row.get('analyse_status') in ('reanalyzing', 'analyzing', 'pending'):
             supabase.table('candidats').update({"analyse_status": "completed"}).eq('token', row['token']).execute()
             fixed += 1
-    return jsonify({
-        'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)',
-        'fixed': fixed,
-        'postes_concernes': POSTES_CLOTURES
-    }), 200
+    return jsonify({'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)', 'fixed': fixed, 'postes_concernes': POSTES_CLOTURES}), 200
 
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
 def download_upload(filename):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     try:
         file_bytes = download_file_from_supabase_robust(filename)
-        if not file_bytes:
-            return jsonify({'error': 'Fichier introuvable'}), 404
+        if not file_bytes: return jsonify({'error': 'Fichier introuvable'}), 404
         ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
         mimetype = 'application/octet-stream'
-        if ext == 'pdf':
-            mimetype = 'application/pdf'
-        elif ext == 'docx':
-            mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        elif ext == 'doc':
-            mimetype = 'application/msword'
-        elif ext == 'txt':
-            mimetype = 'text/plain'
-        return send_file(
-            io.BytesIO(file_bytes),
-            mimetype=mimetype,
-            as_attachment=False,
-            download_name=filename
-        )
+        if ext == 'pdf': mimetype = 'application/pdf'
+        elif ext == 'docx': mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        elif ext == 'doc': mimetype = 'application/msword'
+        elif ext == 'txt': mimetype = 'text/plain'
+        return send_file(io.BytesIO(file_bytes), mimetype=mimetype, as_attachment=False, download_name=filename)
     except Exception as e:
         logger.error(f"Erreur telechargement upload {filename}: {e}")
         return jsonify({'error': str(e)}), 500
@@ -3008,66 +2010,52 @@ def export_candidates(fmt):
         date_start = request.args.get('date_start', '')
         date_end = request.args.get('date_end', '')
         min_score = request.args.get('min_score', type=int)
-        if not supabase:
-            return jsonify({'error': 'Supabase non configure'}), 500
+        if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
         response = supabase.table('candidats').select('*').execute()
         all_candidats = response.data if response.data else []
         result = []
         for c in all_candidats:
             c['id'] = c.get('token', '')
-            if poste_filter and c.get('poste') != poste_filter:
-                continue
-            if statut_filter and c.get('statut', 'en_attente') != statut_filter:
-                continue
+            if poste_filter and c.get('poste') != poste_filter: continue
+            if statut_filter and c.get('statut', 'en_attente') != statut_filter: continue
             if min_score is not None:
                 try:
-                    if int(float(c.get('score', 0))) < min_score:
-                        continue
-                except (ValueError, TypeError):
-                    continue
+                    if int(float(c.get('score', 0))) < min_score: continue
+                except (ValueError, TypeError): continue
             if date_start or date_end:
                 dc = c.get('date_candidature', '')
                 if dc:
                     try:
                         dc_date = dc[:10]
-                        if date_start and dc_date < date_start:
-                            continue
-                        if date_end and dc_date > date_end:
-                            continue
-                    except Exception:
-                        pass
+                        if date_start and dc_date < date_start: continue
+                        if date_end and dc_date > date_end: continue
+                    except Exception: pass
             for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
                 if c.get(field):
-                    try:
-                        c[f'{field}_parsed'] = json.loads(c[field])
-                    except Exception:
-                        pass
+                    try: c[f'{field}_parsed'] = json.loads(c[field])
+                    except Exception: pass
             result.append(c)
         result = sort_candidats(result)
         poste_label = poste_filter if poste_filter else "Tous les postes"
         ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         if fmt == 'excel':
             buf = generate_excel_report_enhanced(result, poste_label)
-            if not buf:
-                return jsonify({'error': 'Erreur generation Excel'}), 500
+            if not buf: return jsonify({'error': 'Erreur generation Excel'}), 500
             filename = f"candidatures_{ts}.xlsx"
             return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name=filename)
         elif fmt == 'pdf':
             buf = generate_pdf_report_enhanced(result, poste_label)
-            if not buf:
-                return jsonify({'error': 'Erreur generation PDF'}), 500
+            if not buf: return jsonify({'error': 'Erreur generation PDF'}), 500
             filename = f"candidatures_{ts}.pdf"
             return send_file(buf, mimetype='application/pdf', as_attachment=True, download_name=filename)
         elif fmt == 'word':
             buf = generate_word_report_enhanced(result, poste_label)
-            if not buf:
-                return jsonify({'error': 'Erreur generation Word'}), 500
+            if not buf: return jsonify({'error': 'Erreur generation Word'}), 500
             filename = f"candidatures_{ts}.docx"
             return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document', as_attachment=True, download_name=filename)
         elif fmt == 'csv':
             csv_str = generate_csv_report_enhanced(result, poste_label)
-            if not csv_str:
-                return jsonify({'error': 'Erreur generation CSV'}), 500
+            if not csv_str: return jsonify({'error': 'Erreur generation CSV'}), 500
             filename = f"candidatures_{ts}.csv"
             csv_bytes = io.BytesIO(csv_str.encode('utf-8-sig'))
             return send_file(csv_bytes, mimetype='text/csv; charset=utf-8', as_attachment=True, download_name=filename)
@@ -3083,177 +2071,176 @@ def export_candidates(fmt):
 # ✅ TELECHARGEMENT DES DOSSIERS EN ZIP - VERSION ROBUSTE (SUPABASE)
 # =====================================================================
 
+# BLOC B : Génération ZIP robuste avec heartbeat
 def _build_zip_job_robust(job_id, candidats, poste_filter):
-    """Génère le ZIP et le stocke dans Supabase (pas en mémoire locale)"""
+    """Génère le ZIP et le stocke dans Supabase avec heartbeat à chaque candidat"""
     try:
-        if supabase:
-            supabase.table('zip_jobs').update({'status': 'running'}).eq('job_id', job_id).execute()
-        
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        supabase.table('zip_jobs').update({'status': 'running', 'updated_at': now_iso}).eq('job_id', job_id).execute()
+
         tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
         tmp_path = tmp_file.name
         tmp_file.close()
-        
+
         with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             for idx, c in enumerate(candidats):
                 cand_name = f"{c.get('nom', 'Inconnu')}_{c.get('prenom', '')}".strip().replace(' ', '_')
                 dossier = c.get('numero_dossier', 'SansNumero')
                 folder = f"{dossier}_{cand_name}"
-                
+
                 if c.get('cv_filename'):
                     try:
                         data = download_file_from_supabase_robust(c['cv_filename'])
-                        if data:
-                            zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
-                    except Exception as e:
-                        logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
-                
+                        if data: zf.writestr(f"{folder}/CV_{c.get('cv_filename')}", data)
+                    except Exception as e: logger.warning(f"ZIP: CV manquant pour {folder}: {e}")
                 if c.get('lettre_filename'):
                     try:
                         data = download_file_from_supabase_robust(c['lettre_filename'])
-                        if data:
-                            zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
-                    except Exception as e:
-                        logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
-                
+                        if data: zf.writestr(f"{folder}/Lettre_{c.get('lettre_filename')}", data)
+                    except Exception as e: logger.warning(f"ZIP: Lettre manquante pour {folder}: {e}")
                 atts = c.get('attestation_filenames_parsed', [])
                 if isinstance(atts, str):
-                    try:
-                        atts = json.loads(atts)
-                    except:
-                        atts = []
+                    try: atts = json.loads(atts)
+                    except: atts = []
                 for att in atts:
                     try:
                         data = download_file_from_supabase_robust(att)
-                        if data:
-                            zf.writestr(f"{folder}/Certificat_{att}", data)
-                    except Exception as e:
-                        logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
-                
-                # Mise à jour de la progression dans Supabase
-                if supabase:
-                    supabase.table('zip_jobs').update({'progress': idx + 1}).eq('job_id', job_id).execute()
-        
-        # Upload du ZIP final dans le bucket Supabase
+                        if data: zf.writestr(f"{folder}/Certificat_{att}", data)
+                    except Exception as e: logger.warning(f"ZIP: Attestation manquante pour {folder}: {e}")
+
+                # ✅ HEARTBEAT : progress + updated_at à CHAQUE candidat
+                supabase.table('zip_jobs').update({
+                    'progress': idx + 1,
+                    'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
+                }).eq('job_id', job_id).execute()
+                gc.collect()
+
+        # Upload du ZIP final dans Supabase Storage
         zip_filename = f"zip_exports/{job_id}.zip"
         with open(tmp_path, 'rb') as f:
             supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(zip_filename, f, {"upsert": "true"})
-        
+
         # Marquer comme terminé
-        if supabase:
-            supabase.table('zip_jobs').update({
-                'status': 'done',
-                'storage_path': zip_filename,
-                'progress': len(candidats)
-            }).eq('job_id', job_id).execute()
-        
-        # Nettoyer le fichier temporaire local
-        try:
-            os.remove(tmp_path)
-        except:
-            pass
-        
+        supabase.table('zip_jobs').update({
+            'status': 'done',
+            'storage_path': zip_filename,
+            'progress': len(candidats),
+            'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
+        }).eq('job_id', job_id).execute()
+
+        try: os.remove(tmp_path)
+        except: pass
+
     except Exception as e:
         logger.error(f"Erreur generation ZIP job {job_id}: {e}")
-        if supabase:
-            supabase.table('zip_jobs').update({'status': 'error', 'error_message': str(e)}).eq('job_id', job_id).execute()
         try:
-            if 'tmp_path' in locals() and os.path.exists(tmp_path):
-                os.remove(tmp_path)
-        except:
-            pass
+            supabase.table('zip_jobs').update({
+                'status': 'error',
+                'error_message': str(e)[:500],
+                'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
+            }).eq('job_id', job_id).execute()
+        except: pass
+        try:
+            if 'tmp_path' in locals() and os.path.exists(tmp_path): os.remove(tmp_path)
+        except: pass
 
+# BLOC A : Reprise des jobs ZIP orphelins avec snapshot
 def resume_orphaned_zip_jobs():
-    """Relance les jobs ZIP bloqués en 'running' après un redémarrage worker"""
-    if not supabase:
-        return
+    """Reprend les jobs ZIP interrompus, en respectant les filtres d'origine"""
+    if not supabase: return
     try:
-        # Chercher les jobs bloqués en 'running' depuis plus de 5 minutes
-        five_min_ago = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)).isoformat()
-        response = supabase.table('zip_jobs').select('*').eq('status', 'running').lt('created_at', five_min_ago).execute()
-        
-        orphaned_jobs = response.data if response.data else []
-        if not orphaned_jobs:
+        now = datetime.datetime.now(datetime.timezone.utc)
+        three_min_ago = (now - datetime.timedelta(minutes=3)).isoformat()
+        ten_min_ago = (now - datetime.timedelta(minutes=10)).isoformat()
+
+        # 1) Marquer en erreur les jobs vraiment morts (aucune progression depuis 10 min)
+        stale = supabase.table('zip_jobs').select('job_id').eq('status', 'running').lt('updated_at', ten_min_ago).execute()
+        for s in (stale.data or []):
+            supabase.table('zip_jobs').update({
+                'status': 'error',
+                'error_message': 'Generation interrompue (serveur redemarre). Relancez le telechargement.'
+            }).eq('job_id', s['job_id']).execute()
+            logger.warning(f"🧟 Job ZIP {s['job_id']} marque en erreur (stale > 10min)")
+
+        # 2) Reprendre les jobs récents interrompus (3 à 10 min) avec leurs vrais candidats
+        orphans = supabase.table('zip_jobs').select('*').eq('status', 'running').lt('updated_at', three_min_ago).execute()
+        if not orphans.data:
             logger.info("✅ Aucun job ZIP orphelin à reprendre")
             return
-        
-        logger.info(f"🔄 Reprise de {len(orphaned_jobs)} job(s) ZIP orphelin(s)")
-        
-        for job in orphaned_jobs:
+
+        logger.info(f"🔄 Reprise de {len(orphans.data)} job(s) ZIP orphelin(s)")
+        for job in orphans.data:
             job_id = job.get('job_id')
-            total = job.get('total', 0)
-            
-            # Récupérer les candidats correspondants
-            response_cand = supabase.table('candidats').select('*').execute()
-            all_candidats = response_cand.data if response_cand.data else []
-            
-            candidats = []
-            for c in all_candidats:
+            tokens_json = job.get('candidate_tokens')
+            if not tokens_json:
+                # Pas de snapshot : on ne peut pas reprendre fidèlement → erreur propre
+                supabase.table('zip_jobs').update({
+                    'status': 'error',
+                    'error_message': 'Job interrompu sans snapshot. Relancez le telechargement.'
+                }).eq('job_id', job_id).execute()
+                continue
+            try: tokens = json.loads(tokens_json)
+            except Exception: continue
+            # Récupérer UNIQUEMENT les candidats du job d'origine (même filtre)
+            resp = supabase.table('candidats').select('*').in_('token', tokens).execute()
+            candidats = resp.data or []
+            for c in candidats:
                 if c.get('attestation_filenames'):
-                    try:
-                        c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
-                    except:
-                        c['attestation_filenames_parsed'] = []
-                candidats.append(c)
-            
-            # Relancer le thread
+                    try: c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
+                    except: c['attestation_filenames_parsed'] = []
+            logger.info(f"🔄 Job {job_id} relancé avec {len(candidats)} candidats (snapshot)")
             threading.Thread(target=_build_zip_job_robust, args=(job_id, candidats, ''), daemon=True).start()
-            logger.info(f"🔄 Job ZIP {job_id} relancé ({total} candidats)")
-            
     except Exception as e:
         logger.error(f"❌ Erreur resume_orphaned_zip_jobs: {e}")
 
+# Routes ZIP robustes
 @app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
 @jwt_required()
 def start_zip_dossiers():
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     try:
         poste_filter = request.args.get('poste', '')
         date_start = request.args.get('date_start', '')
         date_end = request.args.get('date_end', '')
-        
+
         response = supabase.table('candidats').select('*').execute()
         all_candidats = response.data if response.data else []
-        
+
         result = []
         for c in all_candidats:
-            if poste_filter and c.get('poste') != poste_filter:
-                continue
+            if poste_filter and c.get('poste') != poste_filter: continue
             if date_start or date_end:
                 dc = c.get('date_candidature', '')
                 if dc:
                     try:
                         dc_date = dc[:10]
-                        if date_start and dc_date < date_start:
-                            continue
-                        if date_end and dc_date > date_end:
-                            continue
-                    except Exception:
-                        pass
+                        if date_start and dc_date < date_start: continue
+                        if date_end and dc_date > date_end: continue
+                    except Exception: pass
             if c.get('attestation_filenames'):
-                try:
-                    c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
-                except Exception:
-                    c['attestation_filenames_parsed'] = []
+                try: c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
+                except Exception: c['attestation_filenames_parsed'] = []
             result.append(c)
-        
-        if not result:
-            return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
-        
+
+        if not result: return jsonify({'error': 'Aucun candidat trouvé avec les filtres actuels'}), 404
+
         job_id = uuid.uuid4().hex
-        
-        # Enregistrer l'état initial dans Supabase (plus de mémoire locale !)
+        candidate_tokens = [c.get('token') for c in result]  # ✅ BLOC C : snapshot des filtres
+
+        # BLOC C : Enregistrer l'état initial avec snapshot des tokens
         supabase.table('zip_jobs').insert({
             'job_id': job_id,
             'status': 'pending',
             'progress': 0,
             'total': len(result),
+            'candidate_tokens': json.dumps(candidate_tokens),
+            'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
         }).execute()
-        
+
         # Lancer le thread en arrière-plan
         threading.Thread(target=_build_zip_job_robust, args=(job_id, result, poste_filter), daemon=True).start()
-        
+
         return jsonify({'job_id': job_id, 'total': len(result)}), 200
     except Exception as e:
         logger.error(f"Erreur start ZIP: {e}")
@@ -3262,13 +2249,10 @@ def start_zip_dossiers():
 @app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
 @jwt_required()
 def get_zip_status(job_id):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     try:
         response = supabase.table('zip_jobs').select('*').eq('job_id', job_id).execute()
-        if not response.data:
-            return jsonify({'error': 'Job introuvable ou expiré'}), 404
-        
+        if not response.data: return jsonify({'error': 'Job introuvable ou expiré'}), 404
         job = response.data[0]
         return jsonify({
             'status': job.get('status', 'pending'),
@@ -3283,26 +2267,19 @@ def get_zip_status(job_id):
 @app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
 @jwt_required()
 def download_zip_dossiers(job_id):
-    if not supabase:
-        return jsonify({'error': 'Supabase non configure'}), 500
+    if not supabase: return jsonify({'error': 'Supabase non configure'}), 500
     try:
         response = supabase.table('zip_jobs').select('*').eq('job_id', job_id).execute()
-        if not response.data:
-            return jsonify({'error': 'Job introuvable ou expiré'}), 404
-        
+        if not response.data: return jsonify({'error': 'Job introuvable ou expiré'}), 404
         job = response.data[0]
         if job.get('status') != 'done':
             return jsonify({'error': f"Le ZIP n'est pas prêt (statut: {job.get('status')})"}), 400
-        
         storage_path = job.get('storage_path')
-        if not storage_path:
-            return jsonify({'error': 'Chemin de stockage introuvable'}), 404
-        
+        if not storage_path: return jsonify({'error': 'Chemin de stockage introuvable'}), 404
         # Générer une URL signée pour le téléchargement direct (valide 5 minutes)
         signed_url_resp = supabase.storage.from_(SUPABASE_STORAGE_BUCKET).create_signed_url(storage_path, 300)
         if not signed_url_resp or 'signedURL' not in signed_url_resp:
             return jsonify({'error': 'Erreur de génération du lien de téléchargement'}), 500
-        
         # Rediriger le navigateur vers l'URL signée (déclenche le téléchargement automatique)
         return redirect(signed_url_resp['signedURL'])
     except Exception as e:
@@ -3310,7 +2287,7 @@ def download_zip_dossiers(job_id):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ API LECTURE POUR CDOTCHAD (Tableau de bord miroir - LECTURE SEULE)
+# API LECTURE POUR CDOTCHAD (Tableau de bord miroir - LECTURE SEULE)
 # =====================================================================
 def require_cdotchad_read_key():
     """Vérifie la clé API de lecture cdotchad"""
@@ -3323,56 +2300,30 @@ def require_cdotchad_read_key():
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
     """Test de connexion (pas besoin de clé)"""
-    return jsonify({
-        'status': 'ok',
-        'service': 'RecrutBank - API de consultation',
-        'version': 'v1.0',
-        'endpoints': [
-            '/api/cdotchad/stats',
-            '/api/cdotchad/candidats',
-            '/api/cdotchad/candidats/<token>',
-            '/api/cdotchad/postes'
-        ]
-    }), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v1.0', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
     """Statistiques globales (identiques au tableau de bord recruteur)"""
     auth_error = require_cdotchad_read_key()
-    if auth_error:
-        return auth_error
-    if not supabase:
-        return jsonify({'error': 'Service indisponible'}), 500
+    if auth_error: return auth_error
+    if not supabase: return jsonify({'error': 'Service indisponible'}), 500
     try:
         response = supabase.table('candidats').select('*').execute()
         keys = response.data if response.data else []
-        stats = {
-            "total": len(keys),
-            "en_attente": 0,
-            "retenu": 0,
-            "rejete": 0,
-            "entretien": 0,
-            "by_poste": [],
-            "score_moyen": 0,
-            "generated_at": datetime.datetime.now().isoformat()
-        }
+        stats = {"total": len(keys), "en_attente": 0, "retenu": 0, "rejete": 0, "entretien": 0, "by_poste": [], "score_moyen": 0, "generated_at": datetime.datetime.now().isoformat()}
         counts = {}
         scores = []
         for c in keys:
             statut = c.get('statut', 'en_attente')
-            if statut in stats:
-                stats[statut] += 1
-            else:
-                stats['en_attente'] += 1
+            if statut in stats: stats[statut] += 1
+            else: stats['en_attente'] += 1
             p = c.get('poste', 'Inconnu')
             counts[p] = counts.get(p, 0) + 1
-            try:
-                scores.append(float(c.get('score', 0)))
-            except (ValueError, TypeError):
-                pass
+            try: scores.append(float(c.get('score', 0)))
+            except (ValueError, TypeError): pass
         stats['by_poste'] = [{'poste': p, 'nombre': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
-        if scores:
-            stats['score_moyen'] = round(sum(scores) / len(scores), 2)
+        if scores: stats['score_moyen'] = round(sum(scores) / len(scores), 2)
         return jsonify(stats), 200
     except Exception as e:
         logger.error(f"Erreur cdotchad_stats: {e}")
@@ -3382,10 +2333,8 @@ def cdotchad_stats():
 def cdotchad_list_candidats():
     """Liste des candidats avec résultats d'analyse"""
     auth_error = require_cdotchad_read_key()
-    if auth_error:
-        return auth_error
-    if not supabase:
-        return jsonify({'error': 'Service indisponible'}), 500
+    if auth_error: return auth_error
+    if not supabase: return jsonify({'error': 'Service indisponible'}), 500
     try:
         poste_filter = request.args.get('poste', '')
         statut_filter = request.args.get('statut', '')
@@ -3395,55 +2344,25 @@ def cdotchad_list_candidats():
         all_candidats = response.data if response.data else []
         result = []
         for c in all_candidats:
-            if poste_filter and c.get('poste') != poste_filter:
-                continue
-            if statut_filter and c.get('statut', 'en_attente') != statut_filter:
-                continue
+            if poste_filter and c.get('poste') != poste_filter: continue
+            if statut_filter and c.get('statut', 'en_attente') != statut_filter: continue
             if min_score is not None:
                 try:
-                    if int(float(c.get('score', 0))) < min_score:
-                        continue
-                except (ValueError, TypeError):
-                    continue
+                    if int(float(c.get('score', 0))) < min_score: continue
+                except (ValueError, TypeError): continue
             if search:
                 hay = (f"{c.get('nom','')} {c.get('prenom','')} {c.get('poste','')} {c.get('numero_dossier','')}").lower()
-                if search not in hay:
-                    continue
+                if search not in hay: continue
             for field in ['score_breakdown', 'flags_eliminatoires', 'analyse_details', 'checklist']:
                 if c.get(field):
-                    try:
-                        c[f'{field}_parsed'] = json.loads(c[field])
-                    except Exception:
-                        pass
+                    try: c[f'{field}_parsed'] = json.loads(c[field])
+                    except Exception: pass
             analyse_details = c.get('analyse_details_parsed', {})
             score_breakdown = c.get('score_breakdown_parsed', {})
-            candidat_formate = {
-                'token': c.get('token'),
-                'numero_dossier': c.get('numero_dossier'),
-                'nom': c.get('nom'),
-                'prenom': c.get('prenom'),
-                'poste': c.get('poste'),
-                'statut': c.get('statut'),
-                'score': c.get('score'),
-                'decision': c.get('decision'),
-                'date_candidature': c.get('date_candidature'),
-                'analyse_status': c.get('analyse_status'),
-                'synthese': analyse_details.get('synthese_recruteur', ''),
-                'points_forts': analyse_details.get('points_forts', []),
-                'points_vigilance': analyse_details.get('points_vigilance', []),
-                'flags_eliminatoires': analyse_details.get('flags_eliminatoires', []),
-                'score_max': score_breakdown.get('score_max', 14),
-                'banking_years': score_breakdown.get('banking_years_detecte', 0),
-                'anglais_niveau': score_breakdown.get('anglais_niveau', ''),
-                'diplome_niveau': analyse_details.get('diplome_niveau', '')
-            }
+            candidat_formate = {'token': c.get('token'), 'numero_dossier': c.get('numero_dossier'), 'nom': c.get('nom'), 'prenom': c.get('prenom'), 'poste': c.get('poste'), 'statut': c.get('statut'), 'score': c.get('score'), 'decision': c.get('decision'), 'date_candidature': c.get('date_candidature'), 'analyse_status': c.get('analyse_status'), 'synthese': analyse_details.get('synthese_recruteur', ''), 'points_forts': analyse_details.get('points_forts', []), 'points_vigilance': analyse_details.get('points_vigilance', []), 'flags_eliminatoires': analyse_details.get('flags_eliminatoires', []), 'score_max': score_breakdown.get('score_max', 14), 'banking_years': score_breakdown.get('banking_years_detecte', 0), 'anglais_niveau': score_breakdown.get('anglais_niveau', ''), 'diplome_niveau': analyse_details.get('diplome_niveau', '')}
             result.append(candidat_formate)
         result = sort_candidats(result)
-        return jsonify({
-            'total': len(result),
-            'candidats': result,
-            'generated_at': datetime.datetime.now().isoformat()
-        }), 200
+        return jsonify({'total': len(result), 'candidats': result, 'generated_at': datetime.datetime.now().isoformat()}), 200
     except Exception as e:
         logger.error(f"Erreur cdotchad_list_candidats: {e}")
         return jsonify({'error': 'Erreur interne'}), 500
@@ -3452,45 +2371,20 @@ def cdotchad_list_candidats():
 def cdotchad_candidat_detail(token):
     """Détail complet d'un candidat"""
     auth_error = require_cdotchad_read_key()
-    if auth_error:
-        return auth_error
-    if not supabase:
-        return jsonify({'error': 'Service indisponible'}), 500
+    if auth_error: return auth_error
+    if not supabase: return jsonify({'error': 'Service indisponible'}), 500
     try:
         response = supabase.table('candidats').select('*').eq('token', token).execute()
-        if not response.data or len(response.data) == 0:
-            return jsonify({'error': 'Candidat introuvable'}), 404
+        if not response.data or len(response.data) == 0: return jsonify({'error': 'Candidat introuvable'}), 404
         data = response.data[0]
         for field in ['checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown']:
             if data.get(field):
-                try:
-                    data[f'{field}_parsed'] = json.loads(data[field])
-                except Exception:
-                    pass
+                try: data[f'{field}_parsed'] = json.loads(data[field])
+                except Exception: pass
         analyse_details = data.get('analyse_details_parsed', {})
         score_breakdown = data.get('score_breakdown_parsed', {})
         checklist = data.get('checklist_parsed', {})
-        candidat_detail = {
-            'token': data.get('token'),
-            'numero_dossier': data.get('numero_dossier'),
-            'nom': data.get('nom'),
-            'prenom': data.get('prenom'),
-            'poste': data.get('poste'),
-            'statut': data.get('statut'),
-            'score': data.get('score'),
-            'decision': data.get('decision'),
-            'date_candidature': data.get('date_candidature'),
-            'analyse_status': data.get('analyse_status'),
-            'synthese': analyse_details.get('synthese_recruteur', ''),
-            'points_forts': analyse_details.get('points_forts', []),
-            'points_vigilance': analyse_details.get('points_vigilance', []),
-            'flags_eliminatoires': analyse_details.get('flags_eliminatoires', []),
-            'score_max': score_breakdown.get('score_max', 14),
-            'checklist': checklist,
-            'banking_years': score_breakdown.get('banking_years_detecte', 0),
-            'anglais_niveau': score_breakdown.get('anglais_niveau', ''),
-            'diplome_niveau': analyse_details.get('diplome_niveau', '')
-        }
+        candidat_detail = {'token': data.get('token'), 'numero_dossier': data.get('numero_dossier'), 'nom': data.get('nom'), 'prenom': data.get('prenom'), 'poste': data.get('poste'), 'statut': data.get('statut'), 'score': data.get('score'), 'decision': data.get('decision'), 'date_candidature': data.get('date_candidature'), 'analyse_status': data.get('analyse_status'), 'synthese': analyse_details.get('synthese_recruteur', ''), 'points_forts': analyse_details.get('points_forts', []), 'points_vigilance': analyse_details.get('points_vigilance', []), 'flags_eliminatoires': analyse_details.get('flags_eliminatoires', []), 'score_max': score_breakdown.get('score_max', 14), 'checklist': checklist, 'banking_years': score_breakdown.get('banking_years_detecte', 0), 'anglais_niveau': score_breakdown.get('anglais_niveau', ''), 'diplome_niveau': analyse_details.get('diplome_niveau', '')}
         return jsonify(candidat_detail), 200
     except Exception as e:
         logger.error(f"Erreur cdotchad_candidat_detail: {e}")
@@ -3500,13 +2394,8 @@ def cdotchad_candidat_detail(token):
 def cdotchad_postes():
     """Liste des postes (actifs et clôturés)"""
     auth_error = require_cdotchad_read_key()
-    if auth_error:
-        return auth_error
-    return jsonify({
-        'postes_actifs': POSTES_ACTIFS,
-        'postes_clotures': POSTES_CLOTURES,
-        'total': len(POSTES)
-    }), 200
+    if auth_error: return auth_error
+    return jsonify({'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'total': len(POSTES)}), 200
 
 # =====================================================================
 # INITIALISATION
