@@ -86,6 +86,7 @@ except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"❌ Erreur import OpenAI: {e}")
 
+# ✅ NOUVEAU : Google Gemini
 try:
     from google import genai
     from google.genai import types
@@ -103,9 +104,13 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 OPENROUTER_REASONING_ENABLED = os.getenv("OPENROUTER_REASONING_ENABLED", "false").lower() == "true"
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+# 🔐 CLÉ API POUR SÉCURISER L'ENDPOINT /api/candidats/postuler
 CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
+# ✅ NOUVEAU : CLÉ API DE LECTURE POUR CDOTCHAD (tableau de bord miroir)
 CDOTCHAD_READ_API_KEY = os.getenv("CDOTCHAD_READ_API_KEY", "cle-lecture-cdotchad-2026")
+# ✅ URL publique du backend (pour le keep-alive interne)
 BACKEND_URL = os.getenv("BACKEND_URL", "https://backend1-1-lwnw.onrender.com")
+# ✅ NOUVEAU : Clé API Google Gemini (gratuite, sans carte bancaire)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 logger.info(f"🔑 OPENROUTER_API_KEY: {'✅ Presente' if OPENROUTER_API_KEY else '❌ Manquante'}")
@@ -124,16 +129,30 @@ IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 
 # =====================================================================
-# CONFIGURATION MULTI-PROVIDER
+# ✅ CONFIGURATION MULTI-PROVIDER (v14.5 - Gemini + OpenRouter + API cdotchad)
 # =====================================================================
 GEMINI_MODELS = [
-    {"name": "Gemini 3.5 Flash", "model": "gemini-3.5-flash", "priority": 1, "supports_reasoning": False},
+    {
+        "name": "Gemini 3.5 Flash",
+        "model": "gemini-3.5-flash",
+        "priority": 1,
+        "supports_reasoning": False,
+    },
 ]
 OPENROUTER_MODELS = [
-    {"name": "Nemotron 3 Ultra", "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"), "priority": 10, "supports_reasoning": False},
-    {"name": "OpenRouter Free Router", "model": os.getenv("IA_MODEL_3", "openrouter/free"), "priority": 11, "supports_reasoning": False},
+    {
+        "name": "Nemotron 3 Ultra",
+        "model": os.getenv("IA_MODEL_1", "nvidia/nemotron-3-ultra-550b-a55b:free"),
+        "priority": 10,
+        "supports_reasoning": False,
+    },
+    {
+        "name": "OpenRouter Free Router",
+        "model": os.getenv("IA_MODEL_3", "openrouter/free"),
+        "priority": 11,
+        "supports_reasoning": False,
+    },
 ]
-
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "5"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
@@ -142,21 +161,30 @@ def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
     
+    # === TIER 1 : Google Gemini (gratuit, stable, rapide) ===
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
-            resp = client.models.generate_content(model="gemini-3.5-flash", contents="Test")
+            resp = client.models.generate_content(
+                model="gemini-3.5-flash",
+                contents="Test"
+            )
             if resp and resp.text:
                 ACTIVE_MODELS.append({
-                    "client": client, "model": "gemini-3.5-flash",
-                    "name": "Gemini 3.5 Flash", "provider": "Google",
-                    "base_url": "google", "priority": 1,
-                    "supports_reasoning": False, "is_gemini": True
+                    "client": client,
+                    "model": "gemini-3.5-flash",
+                    "name": "Gemini 3.5 Flash",
+                    "provider": "Google",
+                    "base_url": "google",
+                    "priority": 1,
+                    "supports_reasoning": False,
+                    "is_gemini": True
                 })
                 logger.info(f"✅ Gemini 3.5 Flash initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ Gemini indisponible: {e}")
-
+    
+    # === TIER 2 : OpenRouter (fallback) ===
     if OPENROUTER_API_KEY:
         for model_config in OPENROUTER_MODELS:
             try:
@@ -164,13 +192,16 @@ def initialize_ia_clients():
                 test_response = client.chat.completions.create(
                     model=model_config["model"],
                     messages=[{"role": "user", "content": "Test"}],
-                    max_tokens=5, temperature=0
+                    max_tokens=5,
+                    temperature=0
                 )
                 if test_response and test_response.choices:
                     ACTIVE_MODELS.append({
-                        "client": client, "model": model_config["model"],
+                        "client": client,
+                        "model": model_config["model"],
                         "name": f"OpenRouter - {model_config['name']}",
-                        "provider": "OpenRouter", "base_url": OPENROUTER_BASE_URL,
+                        "provider": "OpenRouter",
+                        "base_url": OPENROUTER_BASE_URL,
                         "priority": model_config.get("priority", 10),
                         "supports_reasoning": model_config.get("supports_reasoning", False),
                         "is_gemini": False
@@ -181,9 +212,11 @@ def initialize_ia_clients():
                 if "429" in error_str or "rate limit" in error_str.lower():
                     client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=IA_MODEL_TIMEOUT)
                     ACTIVE_MODELS.append({
-                        "client": client, "model": model_config["model"],
+                        "client": client,
+                        "model": model_config["model"],
                         "name": f"OpenRouter - {model_config['name']}",
-                        "provider": "OpenRouter", "base_url": OPENROUTER_BASE_URL,
+                        "provider": "OpenRouter",
+                        "base_url": OPENROUTER_BASE_URL,
                         "priority": model_config.get("priority", 10),
                         "supports_reasoning": model_config.get("supports_reasoning", False),
                         "is_gemini": False
@@ -191,26 +224,32 @@ def initialize_ia_clients():
                     logger.warning(f"⚠️ {model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"⚠️ {model_config['name']} indisponible: {e}")
-
+    
+    # === TIER 3 : DeepSeek (si clé fournie) ===
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com", timeout=30)
             test_response = client.chat.completions.create(
                 model=DEEPSEEK_MODEL,
                 messages=[{"role": "user", "content": "Test"}],
-                max_tokens=5, temperature=0
+                max_tokens=5,
+                temperature=0
             )
             if test_response and test_response.choices:
                 ACTIVE_MODELS.append({
-                    "client": client, "model": DEEPSEEK_MODEL,
-                    "name": "DeepSeek", "provider": "DeepSeek",
-                    "base_url": "https://api.deepseek.com", "priority": 99,
-                    "supports_reasoning": False, "is_gemini": False
+                    "client": client,
+                    "model": DEEPSEEK_MODEL,
+                    "name": "DeepSeek",
+                    "provider": "DeepSeek",
+                    "base_url": "https://api.deepseek.com",
+                    "priority": 99,
+                    "supports_reasoning": False,
+                    "is_gemini": False
                 })
                 logger.info(f"✅ DeepSeek initialise avec succes")
         except Exception as e:
             logger.warning(f"⚠️ DeepSeek indisponible: {e}")
-
+    
     ACTIVE_MODELS.sort(key=lambda x: x.get("priority", 10))
     if ACTIVE_MODELS:
         _client = ACTIVE_MODELS[0]["client"]
@@ -229,7 +268,7 @@ def initialize_ia_clients():
 initialize_ia_clients()
 
 # =====================================================================
-# KEEP-ALIVE INTERNE
+# ✅ KEEP-ALIVE INTERNE (empêche la mise en veille Render Free)
 # =====================================================================
 def _keep_alive_loop():
     import requests as _rq
@@ -248,15 +287,16 @@ def _keep_alive_loop():
 
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
 
-# =====================================================================
-# CONFIGURATION FLASK & SUPABASE
-# =====================================================================
+# ✅ CONCURRENCE LIMITÉE pour éviter l'OOM
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
+
+# ✅ SUPPRESSION : _ZIP_JOBS, _ZIP_JOBS_LOCK, _ZIP_JOBS_MAX_AGE_SECONDS, _ZIP_MAX_WORKERS
+# Ces variables en mémoire causaient les crashs lors du redémarrage worker
 
 app = Flask(__name__)
 ALLOWED_ORIGINS = [
@@ -330,7 +370,7 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 # =====================================================================
-# UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME
+# ✅ UPLOAD SUPABASE AVEC DÉTECTION AUTOMATIQUE DU TYPE MIME (CORRIGÉ)
 # =====================================================================
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
@@ -352,7 +392,8 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
                 content_type = mime_map.get(ext, 'application/octet-stream')
             logger.info(f"📤 Upload {blob_name} avec MIME: {content_type}")
         supabase.storage.from_(SUPABASE_STORAGE_BUCKET).upload(
-            blob_name, file_bytes,
+            blob_name,
+            file_bytes,
             {"content-type": content_type, "upsert": "false"}
         )
         return blob_name
@@ -468,7 +509,7 @@ MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
 
 # =====================================================================
-# EXTRACTION DE TEXTE MÉMOIRE-SAFE (Anti-OOM)
+# ✅ EXTRACTION DE TEXTE MÉMOIRE-SAFE (Anti-OOM)
 # =====================================================================
 def extract_text_from_pdf_robust(file_bytes, filename):
     if len(file_bytes) > MAX_PDF_SIZE_BYTES:
@@ -510,7 +551,12 @@ def extract_text_from_pdf_robust(file_bytes, filename):
                 img = None
                 images = None
                 try:
-                    images = convert_from_bytes(file_bytes, dpi=100, first_page=i + 1, last_page=i + 1)
+                    images = convert_from_bytes(
+                        file_bytes,
+                        dpi=100,
+                        first_page=i + 1,
+                        last_page=i + 1
+                    )
                     if not images:
                         continue
                     img = images[0]
@@ -699,12 +745,10 @@ POSTES = [
     "Chef de Section Compensation",
     "Charge(e) d'Administration de Credit"
 ]
-
 POSTES_ACTIFS = [
     "Chef de Division MRC (Multinationale et Regionale Corporate)",
     "Chargé de Trade Finance"
 ]
-
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
 
 # =====================================================================
@@ -749,8 +793,13 @@ GRILLE = {
             "Trous inexpliques dans le parcours ou incoherences entre les postes declares"
         ],
         "scores_max": {
-            "experience_corporate": 3, "management": 3, "risque_credit": 2,
-            "cross_selling": 2, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1
+            "experience_corporate": 3,
+            "management": 3,
+            "risque_credit": 2,
+            "cross_selling": 2,
+            "coherence_parcours": 2,
+            "qualite_cv": 1,
+            "certification": 1
         },
         "regles_metier": [
             "Chef d'agence / Directeur d'agence : valide automatiquement le management, le portefeuille commercial et le risque de credit (NPL/provisions).",
@@ -799,8 +848,13 @@ GRILLE = {
             "Anglais absent ou simplement mentionne comme 'notions' — insuffisant pour ce poste"
         ],
         "scores_max": {
-            "experience_corporate_mrc": 3, "management_equipe_corporate": 3, "produits_corporate": 2,
-            "coherence_parcours": 2, "anglais_atteste": 2, "qualite_cv": 1, "lettre_motivation": 1
+            "experience_corporate_mrc": 3,
+            "management_equipe_corporate": 3,
+            "produits_corporate": 2,
+            "coherence_parcours": 2,
+            "anglais_atteste": 2,
+            "qualite_cv": 1,
+            "lettre_motivation": 1
         },
         "regles_metier": [
             "La maitrise de l'anglais est OBLIGATOIRE et non negociable : 'notions' ou absence = eliminatoire.",
@@ -853,8 +907,13 @@ GRILLE = {
             "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"
         ],
         "scores_max": {
-            "maitrise_instruments_trade": 3, "connaissance_regles_usances": 2, "conformite_reglementaire": 2,
-            "maitrise_outils_swift": 2, "relation_clientele_entreprises": 2, "coherence_progression_parcours": 2, "qualite_cv_lettre": 1
+            "maitrise_instruments_trade": 3,
+            "connaissance_regles_usances": 2,
+            "conformite_reglementaire": 2,
+            "maitrise_outils_swift": 2,
+            "relation_clientele_entreprises": 2,
+            "coherence_progression_parcours": 2,
+            "qualite_cv_lettre": 1
         },
         "regles_metier": [
             "Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.",
@@ -906,8 +965,13 @@ GRILLE = {
             "Trous inexpliques dans le parcours ou experiences tres courtes sans progression visible"
         ],
         "scores_max": {
-            "experience_finance_data": 3, "outils_bi": 3, "sql": 2, "exposition_bancaire": 2,
-            "coherence_parcours": 2, "qualite_cv": 1, "competences_avancees": 1
+            "experience_finance_data": 3,
+            "outils_bi": 3,
+            "sql": 2,
+            "exposition_bancaire": 2,
+            "coherence_parcours": 2,
+            "qualite_cv": 1,
+            "competences_avancees": 1
         },
         "regles_metier": [
             "Bac+3 compensable par 4-5 ans d'experience averee en analyse financiere et BI.",
@@ -928,7 +992,6 @@ GRILLE["Responsable Administration de Credit"] = {
     "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11,
     "description": "Responsable Administration de Credit - Gestion des dossiers de credit"
 }
-
 GRILLE["Analyste Credit CCB"] = {
     "eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"],
     "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"],
@@ -938,7 +1001,6 @@ GRILLE["Analyste Credit CCB"] = {
     "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10,
     "description": "Analyste Credit CCB - Analyse de risque de credit"
 }
-
 GRILLE["Archiviste (Administration Credit)"] = {
     "eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"],
     "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"],
@@ -948,7 +1010,6 @@ GRILLE["Archiviste (Administration Credit)"] = {
     "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7,
     "description": "Archiviste - Gestion documentaire"
 }
-
 GRILLE["Senior Finance Officer"] = {
     "eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"],
     "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"],
@@ -958,7 +1019,6 @@ GRILLE["Senior Finance Officer"] = {
     "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9,
     "description": "Senior Finance Officer - Gestion financiere et reporting"
 }
-
 GRILLE["Market Risk Officer"] = {
     "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"],
     "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"],
@@ -969,7 +1029,6 @@ GRILLE["Market Risk Officer"] = {
     "regles_metier": [], "score_max_total": 8,
     "description": "Market Risk Officer - Gestion des risques de marche"
 }
-
 GRILLE["IT Reseau & Infrastructure"] = {
     "eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"],
     "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"],
@@ -980,7 +1039,6 @@ GRILLE["IT Reseau & Infrastructure"] = {
     "regles_metier": [], "score_max_total": 9,
     "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"
 }
-
 GRILLE["Auditeur interne"] = {
     "eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"],
     "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"],
@@ -991,7 +1049,6 @@ GRILLE["Auditeur interne"] = {
     "regles_metier": [], "score_max_total": 9,
     "description": "Auditeur interne - Audit et controle des risques"
 }
-
 GRILLE["Chef service controle des engagements"] = {
     "eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"],
     "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"],
@@ -1002,7 +1059,6 @@ GRILLE["Chef service controle des engagements"] = {
     "regles_metier": [], "score_max_total": 13,
     "description": "Chef service controle des engagements - Supervision du controle credit"
 }
-
 GRILLE["Chef service IT (maintenance/support)"] = {
     "eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"],
     "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"],
@@ -1013,7 +1069,6 @@ GRILLE["Chef service IT (maintenance/support)"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service IT - Supervision des activites IT"
 }
-
 GRILLE["Chef service finance"] = {
     "eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"],
     "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"],
@@ -1024,7 +1079,6 @@ GRILLE["Chef service finance"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service finance - Supervision des activites financieres"
 }
-
 GRILLE["Chef service risques de marche"] = {
     "eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
     "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"],
@@ -1035,7 +1089,6 @@ GRILLE["Chef service risques de marche"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service risques de marche - Supervision des risques de marche"
 }
-
 GRILLE["Chef service reporting reglementaire"] = {
     "eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"],
     "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"],
@@ -1046,7 +1099,6 @@ GRILLE["Chef service reporting reglementaire"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"
 }
-
 GRILLE["Chef de Section Compensation"] = {
     "eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"],
     "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"],
@@ -1057,7 +1109,6 @@ GRILLE["Chef de Section Compensation"] = {
     "regles_metier": [], "score_max_total": 10,
     "description": "Chef de Section Compensation - Supervision des activites de compensation"
 }
-
 GRILLE["Charge(e) d'Administration de Credit"] = {
     "eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"],
     "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"],
@@ -1127,7 +1178,7 @@ def sync_postes_to_memory():
 sync_postes_to_memory()
 
 # =====================================================================
-# REPRENDRE LES ANALYSES INTERROMPUES
+# ✅ REPRENDRE LES ANALYSES INTERROMPUES
 # =====================================================================
 def resume_interrupted_analyses():
     if not supabase or not IA_ANALYSE_ACTIVE:
@@ -1371,7 +1422,7 @@ def sort_candidats(candidats):
     ))
 
 # =====================================================================
-# FONCTION DE COHÉRENCE DES SCORES
+# ✅ FONCTION DE COHÉRENCE DES SCORES
 # =====================================================================
 def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, poste):
     if not points_forts:
@@ -1522,14 +1573,27 @@ FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 }},
 "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
 "checklist": {{
-"elim_0": true/false, "elim_1": true/false, "elim_2": true/false, "elim_3": true/false,
-"elim_4": true/false, "elim_5": true/false, "elim_6": true/false,
-"verif_0": true/false, "verif_1": true/false, "verif_2": true/false, "verif_3": true/false,
-"verif_4": true/false, "verif_5": true/false, "verif_6": true/false
+"elim_0": true/false,
+"elim_1": true/false,
+"elim_2": true/false,
+"elim_3": true/false,
+"elim_4": true/false,
+"elim_5": true/false,
+"elim_6": true/false,
+"verif_0": true/false,
+"verif_1": true/false,
+"verif_2": true/false,
+"verif_3": true/false,
+"verif_4": true/false,
+"verif_5": true/false,
+"verif_6": true/false
 }},
 "profils_detectes": {{
-"chef_agence": false, "gestionnaire_portefeuille": false,
-"local_corporate": false, "mrc_corporate": false, "cross_selling": false
+"chef_agence": false,
+"gestionnaire_portefeuille": false,
+"local_corporate": false,
+"mrc_corporate": false,
+"cross_selling": false
 }},
 "banking_years": 0,
 "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
@@ -1557,7 +1621,7 @@ Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés.""
     return system_prompt, user_message
 
 # =====================================================================
-# FONCTION IA MULTI-PROVIDER (Gemini + OpenRouter)
+# ✅ FONCTION IA MULTI-PROVIDER (Gemini + OpenRouter)
 # =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False, is_gemini=False):
     for attempt in range(IA_MAX_RETRIES):
@@ -1566,7 +1630,9 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                 logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec Gemini {model}")
                 response = client.models.generate_content(
                     model=model,
-                    contents=[{"role": "user", "parts": [{"text": system_prompt + "\n" + user_message}]}],
+                    contents=[
+                        {"role": "user", "parts": [{"text": system_prompt + "\n" + user_message}]}
+                    ],
                     config=types.GenerateContentConfig(
                         temperature=0.1,
                         max_output_tokens=4096,
@@ -1667,8 +1733,10 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         with _ia_semaphore:
             logger.info(f"🔄 Tentative avec {model_config['name']}...")
             result_text = call_ia_model(
-                model_config["client"], model_config["model"],
-                system_prompt, user_message,
+                model_config["client"],
+                model_config["model"],
+                system_prompt,
+                user_message,
                 supports_reasoning=model_config.get("supports_reasoning", False),
                 is_gemini=model_config.get("is_gemini", False)
             )
@@ -1752,8 +1820,12 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
         'points_vigilance': analyse.get('points_vigilance', []),
         'synthese': analyse.get('synthese_recruteur', ''),
         'score_breakdown': {
-            'score_final': score_total, 'score_max': score_max_total,
-            'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils,
+            'score_final': score_total,
+            'score_max': score_max_total,
+            'decision': decision,
+            'statut': statut,
+            'sous_scores': sous_scores,
+            'seuils': seuils,
             'chef_agence_detecte': profils.get('chef_agence', False),
             'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False),
             'local_corporate_detecte': profils.get('local_corporate', False),
@@ -1769,12 +1841,16 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             'coherence_applied': coherence_applied
         },
         'analyse_details': {
-            'moteur': 'IA_100%', 'provider': used_model, 'model_used': used_model,
-            'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim,
+            'moteur': 'IA_100%',
+            'provider': used_model,
+            'model_used': used_model,
+            'sous_scores': sous_scores,
+            'flags_eliminatoires': flags_elim,
             'points_forts': analyse.get('points_forts', []),
             'points_vigilance': analyse.get('points_vigilance', []),
             'synthese_recruteur': analyse.get('synthese_recruteur', ''),
-            'profils_detectes': profils, 'banking_years': banking_years,
+            'profils_detectes': profils,
+            'banking_years': banking_years,
             'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'),
             'anglais_niveau': anglais_niveau,
             'coherence_applied': coherence_applied
@@ -1809,8 +1885,10 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             logger.warning(f"CV manquant ou vide pour {token}")
             if supabase:
                 supabase.table('candidats').update({
-                    "score": "0", "decision": "Rejet - CV manquant",
-                    "statut": "rejete", "analyse_status": "error"
+                    "score": "0",
+                    "decision": "Rejet - CV manquant",
+                    "statut": "rejete",
+                    "analyse_status": "error"
                 }).eq('token', token).execute()
             return
         lm_text = ""
@@ -1835,8 +1913,10 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             logger.error("❌ Aucun modele IA disponible - impossible d'analyser")
             if supabase:
                 supabase.table('candidats').update({
-                    "score": "0", "decision": "Erreur - IA non disponible",
-                    "statut": "rejete", "analyse_status": "error"
+                    "score": "0",
+                    "decision": "Erreur - IA non disponible",
+                    "statut": "rejete",
+                    "analyse_status": "error"
                 }).eq('token', token).execute()
             return
         if supabase:
@@ -1871,7 +1951,9 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         analyse_details = result.get('analyse_details', {})
         if supabase:
             update_data = {
-                "score": str(score), "decision": decision, "statut": statut,
+                "score": str(score),
+                "decision": decision,
+                "statut": statut,
                 "analyse_status": "completed",
                 "analyse_auto_date": datetime.datetime.now().isoformat(),
                 "flags_eliminatoires": json.dumps(flags_elim, ensure_ascii=False),
@@ -1890,7 +1972,8 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         if supabase:
             try:
                 supabase.table('candidats').update({
-                    "analyse_status": "error", "analyse_error": str(e)
+                    "analyse_status": "error",
+                    "analyse_error": str(e)
                 }).eq('token', token).execute()
             except:
                 pass
@@ -2418,12 +2501,22 @@ def postuler():
                         att_filenames.append(blob_name)
             token = uuid.uuid4().hex
             supabase.table('candidats').insert({
-                "token": token, "nom": nom, "prenom": prenom, "email": email,
-                "telephone": telephone, "poste": poste, "numero_dossier": numero_dossier,
-                "cv_filename": cv_filename, "lettre_filename": lettre_filename,
+                "token": token,
+                "nom": nom,
+                "prenom": prenom,
+                "email": email,
+                "telephone": telephone,
+                "poste": poste,
+                "numero_dossier": numero_dossier,
+                "cv_filename": cv_filename,
+                "lettre_filename": lettre_filename,
                 "attestation_filenames": json.dumps(att_filenames, ensure_ascii=False),
-                "statut": "en_attente", "note": "", "score": "0", "checklist": "",
-                "flags_eliminatoires": "", "score_breakdown": "",
+                "statut": "en_attente",
+                "note": "",
+                "score": "0",
+                "checklist": "",
+                "flags_eliminatoires": "",
+                "score_breakdown": "",
                 "analyse_status": "pending",
                 "date_candidature": datetime.datetime.now().isoformat()
             }).execute()
@@ -2449,7 +2542,8 @@ L'equipe RecrutBank"""
             threading.Thread(target=send_email, args=(email, sujet_confirmation, corps_confirmation), daemon=True).start()
             return jsonify({
                 'message': 'Candidature soumise avec succes',
-                'token': token, 'numero_dossier': numero_dossier,
+                'token': token,
+                'numero_dossier': numero_dossier,
                 'analyse': analyse_msg,
                 'poste_statut': 'actif' if is_poste_actif(poste) else 'cloture',
                 'ia_engine': f"{len(ACTIVE_MODELS)} modeles IA"
@@ -2511,12 +2605,16 @@ def get_postes_stats():
     return jsonify({
         'total': len(keys),
         'postes_actifs': {
-            'count': actifs_count, 'liste': POSTES_ACTIFS,
-            'par_poste': par_poste_actif, 'eligible_reanalyse': True
+            'count': actifs_count,
+            'liste': POSTES_ACTIFS,
+            'par_poste': par_poste_actif,
+            'eligible_reanalyse': True
         },
         'postes_clotures': {
-            'count': clotures_count, 'liste': POSTES_CLOTURES,
-            'par_poste': par_poste_cloture, 'eligible_reanalyse': False
+            'count': clotures_count,
+            'liste': POSTES_CLOTURES,
+            'par_poste': par_poste_cloture,
+            'eligible_reanalyse': False
         }
     }), 200
 
@@ -2597,7 +2695,8 @@ def update_candidat(token):
     if statut not in ('en_attente', 'retenu', 'rejete', 'entretien'):
         return jsonify({'error': 'Statut invalide'}), 400
     update_data = {
-        "statut": statut, "note": note,
+        "statut": statut,
+        "note": note,
         "decision_date": datetime.datetime.now().isoformat(),
         "decided_by": get_jwt_identity()
     }
@@ -2629,7 +2728,8 @@ def trigger_analyze(token):
     if not force and not is_poste_actif(poste):
         return jsonify({
             'error': f'Le poste "{poste}" est cloture. Utilisez ?force=1 pour forcer l\'analyse.',
-            'poste': poste, 'statut': 'cloture'
+            'poste': poste,
+            'statut': 'cloture'
         }), 403
     supabase.table('candidats').update({
         "analyse_status": "pending",
@@ -2638,7 +2738,8 @@ def trigger_analyze(token):
     threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, force), daemon=True).start()
     return jsonify({
         'message': f'Analyse relancee avec {len(ACTIVE_MODELS)} modele(s) IA',
-        'token': token, 'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
+        'token': token,
+        'ia_engine': f"{len(ACTIVE_MODELS)} modeles"
     }), 202
 
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
@@ -2661,8 +2762,11 @@ def get_reanalyze_status():
                 in_progress = True
         processed = status_counts.get('completed', 0) + status_counts.get('error', 0)
         return jsonify({
-            'total': total, 'processed': processed, 'in_progress': in_progress,
-            'status_counts': status_counts, 'postes_concernes': POSTES_ACTIFS,
+            'total': total,
+            'processed': processed,
+            'in_progress': in_progress,
+            'status_counts': status_counts,
+            'postes_concernes': POSTES_ACTIFS,
             'timestamp': datetime.datetime.now().isoformat()
         }), 200
     except Exception as e:
@@ -2683,7 +2787,8 @@ def reanalyze_one_candidate(token):
         if not is_poste_actif(poste):
             return jsonify({
                 'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.',
-                'poste': poste, 'statut': 'cloture'
+                'poste': poste,
+                'statut': 'cloture'
             }), 403
         cv_fn = data.get('cv_filename')
         if not cv_fn:
@@ -2781,7 +2886,9 @@ def reanalyze_by_poste(poste):
     if not is_poste_actif(poste):
         return jsonify({
             'error': f'Le poste "{poste}" est cloture. Reanalyse desactivee.',
-            'poste': poste, 'statut': 'cloture', 'postes_actifs': POSTES_ACTIFS
+            'poste': poste,
+            'statut': 'cloture',
+            'postes_actifs': POSTES_ACTIFS
         }), 403
     try:
         if not supabase:
@@ -2834,7 +2941,8 @@ def reanalyze_by_poste(poste):
         gc.collect()
         return jsonify({
             'message': f'Reanalyse terminee pour le poste "{poste}"',
-            'poste': poste, 'statut': 'actif',
+            'poste': poste,
+            'statut': 'actif',
             'reanalyzed_count': reanalyzed_count,
             'total_candidates': len(candidates_with_cv),
             'workers_used': MAX_WORKERS,
@@ -2859,7 +2967,8 @@ def cleanup_closed_statuses():
             fixed += 1
     return jsonify({
         'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)',
-        'fixed': fixed, 'postes_concernes': POSTES_CLOTURES
+        'fixed': fixed,
+        'postes_concernes': POSTES_CLOTURES
     }), 200
 
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
@@ -2882,7 +2991,9 @@ def download_upload(filename):
             mimetype = 'text/plain'
         return send_file(
             io.BytesIO(file_bytes),
-            mimetype=mimetype, as_attachment=False, download_name=filename
+            mimetype=mimetype,
+            as_attachment=False,
+            download_name=filename
         )
     except Exception as e:
         logger.error(f"Erreur telechargement upload {filename}: {e}")
@@ -2971,7 +3082,9 @@ def export_candidates(fmt):
 # =====================================================================
 # ✅ TELECHARGEMENT DES DOSSIERS EN ZIP - VERSION ROBUSTE (SUPABASE)
 # =====================================================================
+
 def _build_zip_job_robust(job_id, candidats, poste_filter):
+    """Génère le ZIP et le stocke dans Supabase (pas en mémoire locale)"""
     try:
         if supabase:
             supabase.table('zip_jobs').update({'status': 'running'}).eq('job_id', job_id).execute()
@@ -3048,6 +3161,46 @@ def _build_zip_job_robust(job_id, candidats, poste_filter):
                 os.remove(tmp_path)
         except:
             pass
+
+def resume_orphaned_zip_jobs():
+    """Relance les jobs ZIP bloqués en 'running' après un redémarrage worker"""
+    if not supabase:
+        return
+    try:
+        # Chercher les jobs bloqués en 'running' depuis plus de 5 minutes
+        five_min_ago = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)).isoformat()
+        response = supabase.table('zip_jobs').select('*').eq('status', 'running').lt('created_at', five_min_ago).execute()
+        
+        orphaned_jobs = response.data if response.data else []
+        if not orphaned_jobs:
+            logger.info("✅ Aucun job ZIP orphelin à reprendre")
+            return
+        
+        logger.info(f"🔄 Reprise de {len(orphaned_jobs)} job(s) ZIP orphelin(s)")
+        
+        for job in orphaned_jobs:
+            job_id = job.get('job_id')
+            total = job.get('total', 0)
+            
+            # Récupérer les candidats correspondants
+            response_cand = supabase.table('candidats').select('*').execute()
+            all_candidats = response_cand.data if response_cand.data else []
+            
+            candidats = []
+            for c in all_candidats:
+                if c.get('attestation_filenames'):
+                    try:
+                        c['attestation_filenames_parsed'] = json.loads(c['attestation_filenames'])
+                    except:
+                        c['attestation_filenames_parsed'] = []
+                candidats.append(c)
+            
+            # Relancer le thread
+            threading.Thread(target=_build_zip_job_robust, args=(job_id, candidats, ''), daemon=True).start()
+            logger.info(f"🔄 Job ZIP {job_id} relancé ({total} candidats)")
+            
+    except Exception as e:
+        logger.error(f"❌ Erreur resume_orphaned_zip_jobs: {e}")
 
 @app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
 @jwt_required()
@@ -3194,8 +3347,13 @@ def cdotchad_stats():
         response = supabase.table('candidats').select('*').execute()
         keys = response.data if response.data else []
         stats = {
-            "total": len(keys), "en_attente": 0, "retenu": 0, "rejete": 0, "entretien": 0,
-            "by_poste": [], "score_moyen": 0,
+            "total": len(keys),
+            "en_attente": 0,
+            "retenu": 0,
+            "rejete": 0,
+            "entretien": 0,
+            "by_poste": [],
+            "score_moyen": 0,
             "generated_at": datetime.datetime.now().isoformat()
         }
         counts = {}
@@ -3349,6 +3507,12 @@ def cdotchad_postes():
         'postes_clotures': POSTES_CLOTURES,
         'total': len(POSTES)
     }), 200
+
+# =====================================================================
+# INITIALISATION
+# =====================================================================
+sync_postes_to_memory()
+resume_orphaned_zip_jobs()  # ✅ Relance les jobs ZIP bloqués après redémarrage
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
