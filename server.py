@@ -95,7 +95,6 @@ CDOTCHAD_API_KEY = os.getenv("CDOTCHAD_API_KEY", "cle-secrete-cdotchad-2024")
 CDOTCHAD_READ_API_KEY = os.getenv("CDOTCHAD_READ_API_KEY", "cle-lecture-cdotchad-2026")
 BACKEND_URL = os.getenv("BACKEND_URL", "https://backend1-1-lwnw.onrender.com")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-# GROQ : inférence ultra-rapide
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 logger.info(f"OPENROUTER_API_KEY: {'Presente' if OPENROUTER_API_KEY else 'Manquante'}")
@@ -116,7 +115,6 @@ ACTIVE_MODELS = []
 # CONFIGURATION MULTI-PROVIDER
 # =====================================================================
 GEMINI_MODELS = [{"name": "Gemini 3.5 Flash", "model": "gemini-3.5-flash", "priority": 1, "supports_reasoning": False}]
-# GROQ : ultra-rapide (LPU), limites strictes (20 req/min, 2K/jour)
 GROQ_MODELS = [
     {"name": "GPT-OSS 120B (Groq)", "model": os.getenv("GROQ_MODEL_1", "openai/gpt-oss-120b"), "priority": 3, "supports_reasoning": False},
     {"name": "Qwen3 27B (Groq)", "model": os.getenv("GROQ_MODEL_QWEN", "qwen/qwen3-27b"), "priority": 5, "supports_reasoning": False},
@@ -132,7 +130,6 @@ IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
-    # GEMINI (priorité 1 - meilleur pour le français)
     if GEMINI_API_KEY and GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
@@ -142,7 +139,6 @@ def initialize_ia_clients():
                 logger.info("Gemini 3.5 Flash initialise avec succes")
         except Exception as e:
             logger.warning(f"Gemini indisponible: {e}")
-    # GROQ (priorité 3-8 - ultra-rapide, fallback sur OpenRouter si rate limit)
     if GROQ_API_KEY and OPENAI_AVAILABLE:
         for model_config in GROQ_MODELS:
             try:
@@ -159,7 +155,6 @@ def initialize_ia_clients():
                     logger.warning(f"Groq - {model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"Groq - {model_config['name']} indisponible: {e}")
-    # OPENROUTER (fallback)
     if OPENROUTER_API_KEY:
         for model_config in OPENROUTER_MODELS:
             try:
@@ -176,7 +171,6 @@ def initialize_ia_clients():
                     logger.warning(f"{model_config['name']} en rate limit (429) — ajoute quand meme")
                 else:
                     logger.warning(f"{model_config['name']} indisponible: {e}")
-    # DEEPSEEK (dernier recours)
     if DEEPSEEK_API_KEY:
         try:
             client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com", timeout=30)
@@ -257,8 +251,8 @@ def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
         'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
-        'version': 'v15.0-groq-failfast',
-        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR mémoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.0-groq-failfast'}
+        'version': 'v15.1-excel-fix',
+        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.1-excel-fix'}
     }), 200
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
@@ -282,7 +276,7 @@ app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 # =====================================================================
-# UPLOAD SUPABASE AVEC DÉTECTION MIME
+# UPLOAD SUPABASE AVEC DETECTION MIME
 # =====================================================================
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
@@ -314,10 +308,10 @@ def _ensure_zip_bucket():
         supabase.storage.create_bucket(SUPABASE_ZIP_BUCKET, options={
             "public": False, "file_size_limit": 209715200,
             "allowed_mime_types": ["application/zip"]})
-        logger.info(f"Bucket ZIP créé : {SUPABASE_ZIP_BUCKET}")
+        logger.info(f"Bucket ZIP cree : {SUPABASE_ZIP_BUCKET}")
         return True
     except Exception as e:
-        logger.warning(f"Créez le bucket '{SUPABASE_ZIP_BUCKET}' dans le dashboard Supabase ({e})")
+        logger.warning(f"Creez le bucket '{SUPABASE_ZIP_BUCKET}' dans le dashboard Supabase ({e})")
         return False
 def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BASE_DELAY, max_delay=DOWNLOAD_MAX_DELAY):
     def decorator(func):
@@ -643,7 +637,7 @@ GRILLE["Chef service finance"] = {"eliminatoire": ["Aucune experience en finance
 GRILLE["Chef service risques de marche"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"], "signaux_forts": ["Certification PRM ou FRM", "Experience en banque d'investissement", "Connaissance de la reglementation COBAC", "Management d'equipe risque", "Experience en modelisation financiere"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service risques de marche - Supervision des risques de marche"}
 GRILLE["Chef service reporting reglementaire"] = {"eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"], "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"], "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"}
 GRILLE["Chef de Section Compensation"] = {"eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"], "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"], "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"], "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef de Section Compensation - Supervision des activites de compensation"}
-GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur le type de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
+GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
 # =====================================================================
 # GESTION DYNAMIQUE DES POSTES (is_actif par defaut = True)
 # =====================================================================
@@ -659,7 +653,6 @@ def sync_postes_to_memory():
         response = supabase.table('postes_config').select('*').order('poste').execute()
         if response.data and len(response.data) > 0:
             POSTES = [row['poste'] for row in response.data]
-            # FIX : is_actif par défaut = True si null/undefined
             POSTES_ACTIFS = [row['poste'] for row in response.data if row.get('is_actif', True) is not False]
             for poste_obligatoire in default_postes_actifs:
                 if poste_obligatoire not in POSTES:
@@ -746,7 +739,6 @@ def get_all_postes_config():
     if not supabase: return jsonify({'error': 'Supabase non configuré'}), 500
     try:
         response = supabase.table('postes_config').select('*').order('poste').execute()
-        # FIX : normaliser is_actif pour les postes null/undefined
         rows = response.data or []
         for r in rows:
             if r.get('is_actif') is None:
@@ -1013,11 +1005,6 @@ Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés.""
 # FONCTION ANALYSE MULTI-PROVIDER AVEC FAIL-FAST SUR RATE LIMITS
 # =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False, is_gemini=False):
-    """
-    Appelle un modèle avec gestion intelligente des erreurs :
-    - FAIL-FAST sur Rate Limits (429) : abandon immédiat, passage au modèle suivant
-    - RETRY CLASSIQUE sur timeout/erreurs réseau : attente et nouvelle tentative
-    """
     for attempt in range(IA_MAX_RETRIES):
         try:
             if is_gemini:
@@ -1065,12 +1052,10 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
         except Exception as e:
             error_str = str(e).lower()
             logger.warning(f"   Erreur (tentative {attempt + 1}): {e}")
-            # FAIL-FAST : Rate Limits (429) : ABANDON IMMEDIAT
             is_rate_limit = any(kw in error_str for kw in ["429", "rate limit", "too many requests", "quota", "resource_exhausted"])
             if is_rate_limit:
                 logger.warning(f"   Rate Limit detecte sur {model}. Abandon immediat, passage au modele suivant.")
                 return None
-            # RETRY CLASSIQUE : timeout / erreurs réseau / 5xx
             is_retryable = any(kw in error_str for kw in ["timeout", "timed out", "connection", "503", "502", "504"])
             if is_retryable and attempt < IA_MAX_RETRIES - 1:
                 wait_time = min(2 ** attempt * 5, 30)
@@ -1157,7 +1142,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.0-groq-failfast', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.1-excel-fix', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
@@ -1326,10 +1311,11 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             points_vigilance = analyse_details.get('points_vigilance', []) or score_breakdown.get('points_vigilance', [])
             synthese = analyse_details.get('synthese_recruteur', '') or c.get('synthese', '')
             statut = c.get('statut', 'en_attente')
-            statut_visual = "[EN ATTENTE]"
-            if statut == "retenu": statut_visual = "[RETENU]"
-            elif statut == "entretien": statut_visual = "[ENTRETIEN]"
-            elif statut == "rejete": statut_visual = "[REJETE]"
+            # FIX : Statuts sans crochets, plus élégants
+            statut_visual = "En attente"
+            if statut == "retenu": statut_visual = "Retenu"
+            elif statut == "entretien": statut_visual = "Entretien"
+            elif statut == "rejete": statut_visual = "Rejete"
             try: score = float(c.get('score', 0))
             except: score = 0.0
             def format_liste(items, max_items=4):
@@ -1344,11 +1330,11 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                 cell.font = Font(color=dark_gray, name="Calibri", size=10)
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
                 if col_idx == 7:
-                    if "RETENU" in statut_visual:
+                    if statut_visual == "Retenu":
                         cell.fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid"); cell.font = Font(color=success_green, bold=True, name="Calibri")
-                    elif "ENTRETIEN" in statut_visual:
+                    elif statut_visual == "Entretien":
                         cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"); cell.font = Font(color=warning_orange, bold=True, name="Calibri")
-                    elif "REJETE" in statut_visual:
+                    elif statut_visual == "Rejete":
                         cell.fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid"); cell.font = Font(color=danger_red, bold=True, name="Calibri")
                     else:
                         cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid"); cell.font = Font(color=accent_blue, bold=True, name="Calibri")
@@ -1365,7 +1351,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             row_idx += 1
         ws.auto_filter.ref = f"A1:L{row_idx-1}"
         ws.freeze_panes = "A2"
-        # ========== ONGLET STATISTIQUES AVEC GRAPHIQUES ==========
+        # ========== ONGLET STATISTIQUES AVEC GRAPHIQUES BIEN POSITIONNES ==========
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
         ws_stats.merge_cells('A1:D1')
@@ -1394,14 +1380,15 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'A{row+i}'].alignment = Alignment(horizontal="left")
             ws_stats[f'B{row+i}'].alignment = Alignment(horizontal="center")
             ws_stats[f'C{row+i}'].alignment = Alignment(horizontal="center")
-        # GRAPHIQUE PIE : Repartition par statut
+        stats_table_end_row = row + len(stats_data) - 1
+        # GRAPHIQUE PIE : Repartition par statut (à droite du tableau)
         pie = PieChart()
         pie.title = "Repartition des candidatures par statut"
         pie.style = 10
         pie.width = 18
         pie.height = 12
-        pie_data = Reference(ws_stats, min_col=2, min_row=row, max_row=row+len(stats_data)-2)
-        pie_cats = Reference(ws_stats, min_col=1, min_row=row+1, max_row=row+len(stats_data)-2)
+        pie_data = Reference(ws_stats, min_col=2, min_row=row, max_row=stats_table_end_row)
+        pie_cats = Reference(ws_stats, min_col=1, min_row=row+1, max_row=stats_table_end_row)
         pie.add_data(pie_data, titles_from_data=True)
         pie.set_categories(pie_cats)
         pie.dataLabels = DataLabelList()
@@ -1413,9 +1400,10 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             pt = DataPoint(idx=idx)
             pt.graphicalProperties.solidFill = color
             pie.series[0].data_points.append(pt)
+        # Position : colonne E, à côté du tableau statut (ligne 3)
         ws_stats.add_chart(pie, f"E{row}")
-        # --- Repartition par poste ---
-        row += len(stats_data) + 2
+        # --- Repartition par poste (avec espace après le pie chart) ---
+        row = stats_table_end_row + 4  # espace de 4 lignes après le tableau statut
         ws_stats[f'A{row}'].value = "REPARTITION PAR POSTE"
         ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
         row += 1
@@ -1444,8 +1432,8 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         bar_postes.type = "bar"
         bar_postes.title = "Candidatures par poste"
         bar_postes.style = 10
-        bar_postes.width = 20
-        bar_postes.height = max(10, len(sorted_postes) * 1.5)
+        bar_postes.width = 18
+        bar_postes.height = max(10, len(sorted_postes) * 1.2)
         bar_postes_data = Reference(ws_stats, min_col=2, min_row=postes_start_row, max_row=postes_end_row)
         bar_postes_cats = Reference(ws_stats, min_col=1, min_row=postes_start_row, max_row=postes_end_row)
         bar_postes.add_data(bar_postes_data, titles_from_data=False)
@@ -1453,9 +1441,10 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         bar_postes.shape = 4
         s = bar_postes.series[0]
         s.graphicalProperties.solidFill = "3B82F6"
+        # Position : colonne E, à côté du tableau postes
         ws_stats.add_chart(bar_postes, f"E{postes_start_row}")
-        # --- Taux de reussite ---
-        row += 2
+        # --- Taux de reussite (avec espace après les postes) ---
+        row = postes_end_row + 4  # espace de 4 lignes après le tableau postes
         ws_stats[f'A{row}'].value = "TAUX DE REUSSITE"
         ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
         row += 1
@@ -1473,6 +1462,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'B{row}'].alignment = Alignment(horizontal="center")
             ws_stats[f'B{row}'].font = Font(bold=True, size=11, name="Calibri")
             row += 1
+        taux_rows_end = row - 1
         # GRAPHIQUE BARRES : Taux de reussite
         bar_taux = BarChart()
         bar_taux.type = "col"
@@ -1482,8 +1472,8 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         bar_taux.height = 12
         bar_taux.y_axis.title = "Pourcentage (%)"
         bar_taux.y_axis.scaling.max = 100
-        bar_taux_data = Reference(ws_stats, min_col=2, min_row=taux_rows_start, max_row=taux_rows_start+len(taux_items)-1)
-        bar_taux_cats = Reference(ws_stats, min_col=1, min_row=taux_rows_start, max_row=taux_rows_start+len(taux_items)-1)
+        bar_taux_data = Reference(ws_stats, min_col=2, min_row=taux_rows_start, max_row=taux_rows_end)
+        bar_taux_cats = Reference(ws_stats, min_col=1, min_row=taux_rows_start, max_row=taux_rows_end)
         bar_taux.add_data(bar_taux_data, titles_from_data=False)
         bar_taux.set_categories(bar_taux_cats)
         colors_taux = ["10B981", "F59E0B", "EF4444", "3B82F6"]
@@ -1491,7 +1481,8 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             pt = DataPoint(idx=idx)
             pt.graphicalProperties.solidFill = color
             bar_taux.series[0].data_points.append(pt)
-        ws_stats.add_chart(bar_taux, f"E{taux_rows_start-1}")
+        # Position : colonne E, à côté du tableau taux
+        ws_stats.add_chart(bar_taux, f"E{taux_rows_start}")
         ws_stats.column_dimensions['A'].width = 38
         ws_stats.column_dimensions['B'].width = 15
         ws_stats.column_dimensions['C'].width = 15
@@ -1515,10 +1506,10 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
         synthese = analyse_details.get('synthese_recruteur', '')
         flags_elim = analyse_details.get('flags_eliminatoires', [])
         statut = c.get('statut', 'en_attente')
-        statut_visual = "[EN ATTENTE]"
-        if statut == "retenu": statut_visual = "[RETENU]"
-        elif statut == "entretien": statut_visual = "[ENTRETIEN]"
-        elif statut == "rejete": statut_visual = "[REJETE]"
+        statut_visual = "En attente"
+        if statut == "retenu": statut_visual = "Retenu"
+        elif statut == "entretien": statut_visual = "Entretien"
+        elif statut == "rejete": statut_visual = "Rejete"
         motif_parts = []
         if flags_elim: motif_parts.append(f"ELIMINATOIRE: {', '.join(flags_elim[:2])}")
         if points_vigilance: motif_parts.append(f"VIGILANCE: {', '.join(points_vigilance[:2])}")
@@ -1562,10 +1553,10 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
                 analyse_details = c.get('analyse_details_parsed', {})
                 synthese = analyse_details.get('synthese_recruteur', '')
                 flags_elim = analyse_details.get('flags_eliminatoires', [])
-                if statut == 'retenu': statut_text = '<font color="#10B981"><b>[RETENU]</b></font>'
-                elif statut == 'entretien': statut_text = '<font color="#F59E0B"><b>[ENTRETIEN]</b></font>'
-                elif statut == 'rejete': statut_text = '<font color="#EF4444"><b>[REJETE]</b></font>'
-                else: statut_text = '<font color="#3B82F6">[EN ATTENTE]</font>'
+                if statut == 'retenu': statut_text = '<font color="#10B981"><b>Retenu</b></font>'
+                elif statut == 'entretien': statut_text = '<font color="#F59E0B"><b>Entretien</b></font>'
+                elif statut == 'rejete': statut_text = '<font color="#EF4444"><b>Rejete</b></font>'
+                else: statut_text = '<font color="#3B82F6">En attente</font>'
                 if score >= 11: score_color = "#10B981"
                 elif score >= 7: score_color = "#F59E0B"
                 else: score_color = "#EF4444"
@@ -1628,10 +1619,10 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
             row_cells[2].text = f"{c.get('nom', '')} {c.get('prenom', '')}"
             row_cells[3].text = str(c.get('poste', ''))[:30]
             statut = c.get('statut', 'en_attente')
-            if statut == 'retenu': row_cells[4].text = '[RETENU]'
-            elif statut == 'entretien': row_cells[4].text = '[ENTRETIEN]'
-            elif statut == 'rejete': row_cells[4].text = '[REJETE]'
-            else: row_cells[4].text = '[EN ATTENTE]'
+            if statut == 'retenu': row_cells[4].text = 'Retenu'
+            elif statut == 'entretien': row_cells[4].text = 'Entretien'
+            elif statut == 'rejete': row_cells[4].text = 'Rejete'
+            else: row_cells[4].text = 'En attente'
             try: row_cells[5].text = f"{float(c.get('score', 0)):.1f}"
             except: row_cells[5].text = '0'
             row_cells[6].text = synthese
@@ -2354,7 +2345,7 @@ def require_cdotchad_read_key():
     return None
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
-    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.0', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.1', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
     auth_error = require_cdotchad_read_key()
