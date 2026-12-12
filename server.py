@@ -251,8 +251,8 @@ def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
         'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
-        'version': 'v15.2-charts-fix',
-        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.2-charts-fix'}
+        'version': 'v15.3-complete',
+        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.3-complete'}
     }), 200
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
@@ -1142,7 +1142,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.2-charts-fix', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.3-complete', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
@@ -1222,10 +1222,6 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
 # GENERATION DE RAPPORTS (Excel, CSV, PDF, Word)
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
-    """
-    Rapport Excel avec 3 graphiques BIEN ESPACES (pas de chevauchement).
-    Chaque graphique a sa propre zone dédiée avec 15+ lignes d'espace.
-    """
     if not OPENPYXL_AVAILABLE: return None
     try:
         from openpyxl.chart.series import DataPoint
@@ -1236,7 +1232,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_exec.sheet_view.showGridLines = False
         primary_blue = "1E3A8A"; accent_blue = "3B82F6"; success_green = "10B981"
         warning_orange = "F59E0B"; danger_red = "EF4444"; dark_gray = "1E293B"; light_gray = "F8FAFC"
-        # --- Header ---
         ws_exec.merge_cells('A1:H1')
         title_cell = ws_exec['A1']
         title_cell.value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXECUTIF"
@@ -1256,7 +1251,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
         rejetes = sum(1 for c in sorted_candidats if c.get('statut') == 'rejete')
         en_attente = sum(1 for c in sorted_candidats if c.get('statut') == 'en_attente')
-        # --- KPI ---
         ws_exec.merge_cells('A4:B4')
         ws_exec['A4'].value = "INDICATEURS CLES"
         ws_exec['A4'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
@@ -1293,7 +1287,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             row += 1
         for col, w in [('A', 28), ('B', 15), ('C', 15), ('D', 15), ('E', 15)]:
             ws_exec.column_dimensions[col].width = w
-        # ========== ONGLET LISTE CANDIDATS ==========
         ws = wb.create_sheet("Liste Candidats")
         ws.sheet_view.showGridLines = False
         headers = ["Rang", "N° Dossier", "Candidat", "Email", "Telephone", "Poste", "Statut", "Score", "Decision", "Synthese", "Points Forts", "Points Vigilance"]
@@ -1352,7 +1345,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             row_idx += 1
         ws.auto_filter.ref = f"A1:L{row_idx-1}"
         ws.freeze_panes = "A2"
-        # ========== ONGLET STATISTIQUES - GRAPHIQUES BIEN ESPACES ==========
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
         ws_stats.merge_cells('A1:D1')
@@ -1360,37 +1352,34 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_stats['A1'].font = Font(bold=True, size=16, color=primary_blue, name="Calibri")
         ws_stats['A1'].alignment = Alignment(horizontal="center", vertical="center")
         ws_stats.row_dimensions[1].height = 35
-        # =================================================================
-        # SECTION 1 : REPARTITION PAR STATUT (lignes 3-12)
-        # =================================================================
-        row_statut_start = 3
-        ws_stats[f'A{row_statut_start}'].value = "REPARTITION PAR STATUT"
-        ws_stats[f'A{row_statut_start}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
-        row_statut_start += 1
+        row = 3
+        ws_stats[f'A{row}'].value = "REPARTITION PAR STATUT"
+        ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
+        row += 1
         stats_data = [("Statut", "Nombre", "Pourcentage"), ("Retenus", retenus, f"{taux_retenu:.1f}%"), ("En Entretien", entretien, f"{taux_entretien:.1f}%"), ("Rejetes", rejetes, f"{taux_rejet:.1f}%"), ("En Attente", en_attente, f"{taux_attente:.1f}%"), ("TOTAL", total, "100%")]
         for i, (label, val, pct) in enumerate(stats_data):
-            ws_stats[f'A{row_statut_start+i}'].value = label
-            ws_stats[f'B{row_statut_start+i}'].value = val
-            ws_stats[f'C{row_statut_start+i}'].value = pct
+            ws_stats[f'A{row+i}'].value = label
+            ws_stats[f'B{row+i}'].value = val
+            ws_stats[f'C{row+i}'].value = pct
             if i == 0:
                 for col in ['A', 'B', 'C']:
-                    ws_stats[f'{col}{row_statut_start+i}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
-                    ws_stats[f'{col}{row_statut_start+i}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
+                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
             elif i == len(stats_data) - 1:
                 for col in ['A', 'B', 'C']:
-                    ws_stats[f'{col}{row_statut_start+i}'].font = Font(bold=True, color=primary_blue, name="Calibri")
-                    ws_stats[f'{col}{row_statut_start+i}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
-            ws_stats[f'A{row_statut_start+i}'].alignment = Alignment(horizontal="left")
-            ws_stats[f'B{row_statut_start+i}'].alignment = Alignment(horizontal="center")
-            ws_stats[f'C{row_statut_start+i}'].alignment = Alignment(horizontal="center")
-        # GRAPHIQUE PIE - Position fixe : commence à la ligne 3, colonne G (pour laisser de l'espace)
+                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color=primary_blue, name="Calibri")
+                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+            ws_stats[f'A{row+i}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{row+i}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{row+i}'].alignment = Alignment(horizontal="center")
+        stats_table_end_row = row + len(stats_data) - 1
         pie = PieChart()
         pie.title = "Repartition des candidatures par statut"
         pie.style = 10
         pie.width = 16
         pie.height = 10
-        pie_data = Reference(ws_stats, min_col=2, min_row=row_statut_start, max_row=row_statut_start+len(stats_data)-2)
-        pie_cats = Reference(ws_stats, min_col=1, min_row=row_statut_start+1, max_row=row_statut_start+len(stats_data)-2)
+        pie_data = Reference(ws_stats, min_col=2, min_row=row, max_row=stats_table_end_row)
+        pie_cats = Reference(ws_stats, min_col=1, min_row=row+1, max_row=stats_table_end_row)
         pie.add_data(pie_data, titles_from_data=True)
         pie.set_categories(pie_cats)
         pie.dataLabels = DataLabelList()
@@ -1402,11 +1391,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             pt = DataPoint(idx=idx)
             pt.graphicalProperties.solidFill = color
             pie.series[0].data_points.append(pt)
-        # ✅ Positionnement fixe : colonne G, ligne 2 (au-dessus du tableau statut)
         ws_stats.add_chart(pie, "G2")
-        # =================================================================
-        # SECTION 2 : REPARTITION PAR POSTE (lignes 20-40) - ESPACE DE 10 LIGNES
-        # =================================================================
         row_poste_start = 20
         ws_stats[f'A{row_poste_start}'].value = "REPARTITION PAR POSTE"
         ws_stats[f'A{row_poste_start}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
@@ -1431,13 +1416,12 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'C{row_poste_start}'].alignment = Alignment(horizontal="center")
             row_poste_start += 1
         postes_data_end = row_poste_start - 1
-        # GRAPHIQUE BARRES HORIZONTALES - Position fixe : colonne G, ligne 20
         bar_postes = BarChart()
         bar_postes.type = "bar"
         bar_postes.title = "Candidatures par poste"
         bar_postes.style = 10
         bar_postes.width = 16
-        bar_postes.height = max(8, len(sorted_postes) * 1.0)
+        bar_postes.height = max(10, len(sorted_postes) * 1.5)
         bar_postes_data = Reference(ws_stats, min_col=2, min_row=postes_data_start, max_row=postes_data_end)
         bar_postes_cats = Reference(ws_stats, min_col=1, min_row=postes_data_start, max_row=postes_data_end)
         bar_postes.add_data(bar_postes_data, titles_from_data=False)
@@ -1445,11 +1429,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         bar_postes.shape = 4
         s = bar_postes.series[0]
         s.graphicalProperties.solidFill = "3B82F6"
-        # ✅ Positionnement fixe : colonne G, ligne 20
         ws_stats.add_chart(bar_postes, "G20")
-        # =================================================================
-        # SECTION 3 : TAUX DE REUSSITE (lignes 45-55) - ESPACE DE 5 LIGNES
-        # =================================================================
         row_taux_start = 45
         ws_stats[f'A{row_taux_start}'].value = "TAUX DE REUSSITE"
         ws_stats[f'A{row_taux_start}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
@@ -1469,7 +1449,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'B{row_taux_start}'].font = Font(bold=True, size=11, name="Calibri")
             row_taux_start += 1
         taux_data_end = row_taux_start - 1
-        # GRAPHIQUE BARRES VERTICALES - Position fixe : colonne G, ligne 45
         bar_taux = BarChart()
         bar_taux.type = "col"
         bar_taux.title = "Taux de reussite par categorie"
@@ -1487,11 +1466,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             pt = DataPoint(idx=idx)
             pt.graphicalProperties.solidFill = color
             bar_taux.series[0].data_points.append(pt)
-        # ✅ Positionnement fixe : colonne G, ligne 45
         ws_stats.add_chart(bar_taux, "G45")
-        # =================================================================
-        # Largeurs de colonnes
-        # =================================================================
         ws_stats.column_dimensions['A'].width = 40
         ws_stats.column_dimensions['B'].width = 15
         ws_stats.column_dimensions['C'].width = 15
@@ -2356,7 +2331,7 @@ def require_cdotchad_read_key():
     return None
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
-    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.2', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.3', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
     auth_error = require_cdotchad_read_key()
