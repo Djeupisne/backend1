@@ -254,8 +254,8 @@ def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
         'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
-        'version': 'v15.6-labels-fix',
-        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.6-labels-fix'}
+        'version': 'v15.7-charts-robust',
+        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.7-charts-robust'}
     }), 200
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
@@ -1142,7 +1142,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.6-labels-fix', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.7-charts-robust', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
@@ -1219,36 +1219,48 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             try: supabase.table('candidats').update({"analyse_status": "error", "analyse_error": str(e)}).eq('token', token).execute()
             except: pass
 # =====================================================================
-# GENERATION DE RAPPORTS (Excel, CSV, PDF, Word)
+# GENERATION DE RAPPORTS (Excel, CSV, PDF, Word) - GRAPHIQUES ROBUSTES
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     """
-    Rapport Excel avec 3 graphiques SANS CHEVAUCHEMENT.
-    Correction v15.6 : labels des bar charts en bas, sans "Série1; Nom;".
+    Rapport Excel avec 3 graphiques SANS CHEVAUCHEMENT et SANS ERREUR DE REPARATION.
+    Regles critiques :
+    - Pas de DataPoint custom avec solidFill (casse le XML)
+    - Pas de legend=None apres add_chart (doit etre avant)
+    - Reference avec titles_from_data=True et en-tete inclus
+    - Pie chart : exclut la ligne TOTAL
+    - Labels : showPercent uniquement (evite "Série1; Nom; valeur")
+    - Positions fixes : G3, G22, G42 avec marges suffisantes
     """
-    if not OPENPYXL_AVAILABLE: return None
+    if not OPENPYXL_AVAILABLE:
+        return None
     try:
         sorted_candidats = sort_candidats(candidats)
         wb = Workbook()
         ws_exec = wb.active
         ws_exec.title = "Resume Executif"
         ws_exec.sheet_view.showGridLines = False
-        primary_blue = "1E3A8A"; accent_blue = "3B82F6"; success_green = "10B981"
-        warning_orange = "F59E0B"; danger_red = "EF4444"; dark_gray = "1E293B"; light_gray = "F8FAFC"
+        primary_blue = "1E3A8A"
+        accent_blue = "3B82F6"
+        success_green = "10B981"
+        warning_orange = "F59E0B"
+        danger_red = "EF4444"
+        dark_gray = "1E293B"
+        light_gray = "F8FAFC"
+        # ===== HEADER =====
         ws_exec.merge_cells('A1:H1')
-        title_cell = ws_exec['A1']
-        title_cell.value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXECUTIF"
-        title_cell.font = Font(bold=True, size=18, color="FFFFFF", name="Calibri")
-        title_cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
-        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_exec['A1'].value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXECUTIF"
+        ws_exec['A1'].font = Font(bold=True, size=18, color="FFFFFF", name="Calibri")
+        ws_exec['A1'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        ws_exec['A1'].alignment = Alignment(horizontal="center", vertical="center")
         ws_exec.row_dimensions[1].height = 45
         ws_exec.merge_cells('A2:H2')
-        date_cell = ws_exec['A2']
-        date_cell.value = f"Genere le {datetime.datetime.now().strftime('%d/%m/%Y a %H:%M')} | Poste: {poste_filter if poste_filter else 'Tous les postes'}"
-        date_cell.font = Font(size=11, color="FFFFFF", name="Calibri")
-        date_cell.fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
-        date_cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws_exec['A2'].value = f"Genere le {datetime.datetime.now().strftime('%d/%m/%Y a %H:%M')} | Poste: {poste_filter if poste_filter else 'Tous les postes'}"
+        ws_exec['A2'].font = Font(size=11, color="FFFFFF", name="Calibri")
+        ws_exec['A2'].fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
+        ws_exec['A2'].alignment = Alignment(horizontal="center", vertical="center")
         ws_exec.row_dimensions[2].height = 28
+        # ===== KPI =====
         total = len(sorted_candidats)
         retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
         entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
@@ -1275,10 +1287,10 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_exec[f'A{row}'].value = "TAUX DE REUSSITE"
         ws_exec[f'A{row}'].font = Font(bold=True, size=14, color=primary_blue, name="Calibri")
         row += 2
-        taux_retenu = (retenus/total*100) if total > 0 else 0
-        taux_entretien = (entretien/total*100) if total > 0 else 0
-        taux_rejet = (rejetes/total*100) if total > 0 else 0
-        taux_attente = (en_attente/total*100) if total > 0 else 0
+        taux_retenu = (retenus / total * 100) if total > 0 else 0
+        taux_entretien = (entretien / total * 100) if total > 0 else 0
+        taux_rejet = (rejetes / total * 100) if total > 0 else 0
+        taux_attente = (en_attente / total * 100) if total > 0 else 0
         taux_data = [("Taux Retenus", taux_retenu, success_green), ("Taux Entretien", taux_entretien, warning_orange), ("Taux Rejet", taux_rejet, danger_red), ("Taux En Attente", taux_attente, accent_blue)]
         for label, value, color in taux_data:
             ws_exec[f'A{row}'].value = label
@@ -1290,7 +1302,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             row += 1
         for col, w in [('A', 28), ('B', 15), ('C', 15), ('D', 15), ('E', 15)]:
             ws_exec.column_dimensions[col].width = w
-        # ========== ONGLET LISTE CANDIDATS ==========
+        # ===== ONGLET LISTE CANDIDATS =====
         ws = wb.create_sheet("Liste Candidats")
         ws.sheet_view.showGridLines = False
         headers = ["Rang", "N° Dossier", "Candidat", "Email", "Telephone", "Poste", "Statut", "Score", "Decision", "Synthese", "Points Forts", "Points Vigilance"]
@@ -1300,7 +1312,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             cell.font = Font(bold=True, size=11, color="FFFFFF", name="Calibri")
             cell.fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            ws.column_dimensions[get_column_letter(col)].width = col_widths[col-1]
+            ws.column_dimensions[get_column_letter(col)].width = col_widths[col - 1]
         ws.row_dimensions[1].height = 35
         row_idx = 2
         for rank, c in enumerate(sorted_candidats, 1):
@@ -1311,13 +1323,19 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             synthese = analyse_details.get('synthese_recruteur', '') or c.get('synthese', '')
             statut = c.get('statut', 'en_attente')
             statut_visual = "En attente"
-            if statut == "retenu": statut_visual = "Retenu"
-            elif statut == "entretien": statut_visual = "Entretien"
-            elif statut == "rejete": statut_visual = "Rejete"
-            try: score = float(c.get('score', 0))
-            except: score = 0.0
+            if statut == "retenu":
+                statut_visual = "Retenu"
+            elif statut == "entretien":
+                statut_visual = "Entretien"
+            elif statut == "rejete":
+                statut_visual = "Rejete"
+            try:
+                score = float(c.get('score', 0))
+            except:
+                score = 0.0
             def format_liste(items, max_items=4):
-                if not items: return "-"
+                if not items:
+                    return "-"
                 return "\n".join(f"- {str(i)[:120]}" for i in items[:max_items])
             synthese_clean = synthese[:400] if len(synthese) > 400 else synthese
             pf_clean = format_liste(points_forts)
@@ -1329,28 +1347,36 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
                 if col_idx == 7:
                     if statut_visual == "Retenu":
-                        cell.fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid"); cell.font = Font(color=success_green, bold=True, name="Calibri")
+                        cell.fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid")
+                        cell.font = Font(color=success_green, bold=True, name="Calibri")
                     elif statut_visual == "Entretien":
-                        cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"); cell.font = Font(color=warning_orange, bold=True, name="Calibri")
+                        cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+                        cell.font = Font(color=warning_orange, bold=True, name="Calibri")
                     elif statut_visual == "Rejete":
-                        cell.fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid"); cell.font = Font(color=danger_red, bold=True, name="Calibri")
+                        cell.fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+                        cell.font = Font(color=danger_red, bold=True, name="Calibri")
                     else:
-                        cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid"); cell.font = Font(color=accent_blue, bold=True, name="Calibri")
+                        cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+                        cell.font = Font(color=accent_blue, bold=True, name="Calibri")
                 if col_idx == 8:
-                    if score >= 11: cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
-                    elif score >= 7: cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
-                    else: cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
+                    if score >= 11:
+                        cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
+                    elif score >= 7:
+                        cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
+                    else:
+                        cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-                if col_idx in [1, 2]: cell.alignment = Alignment(horizontal="center", vertical="top")
+                if col_idx in [1, 2]:
+                    cell.alignment = Alignment(horizontal="center", vertical="top")
                 if col_idx in [10, 11, 12]:
                     cell.alignment = Alignment(vertical="top", wrap_text=True)
             max_lines = max(len(synthese_clean) // 80 + 1, len(pf_clean) // 50 + 1, len(pv_clean) // 50 + 1, 2)
             ws.row_dimensions[row_idx].height = min(max(max_lines * 15, 45), 300)
             row_idx += 1
-        ws.auto_filter.ref = f"A1:L{row_idx-1}"
+        ws.auto_filter.ref = f"A1:L{row_idx - 1}"
         ws.freeze_panes = "A2"
         # =========================================================================
-        # ONGLET STATISTIQUES - GRAPHIQUES BIEN ESPACES
+        # ONGLET STATISTIQUES - 3 GRAPHIQUES SANS CHEVAUCHEMENT
         # =========================================================================
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
@@ -1360,121 +1386,144 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_stats['A1'].alignment = Alignment(horizontal="center", vertical="center")
         ws_stats.row_dimensions[1].height = 35
         # =================================================================
-        # SECTION 1 : REPARTITION PAR STATUT (lignes 3-10) + PIE CHART en G2
+        # SECTION 1 : REPARTITION PAR STATUT (lignes 3-10) + PIE CHART en G3
         # =================================================================
-        row = 3
-        ws_stats[f'A{row}'].value = "REPARTITION PAR STATUT"
-        ws_stats[f'A{row}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
-        row += 1
-        stats_data = [("Statut", "Nombre", "Pourcentage"), ("Retenus", retenus, f"{taux_retenu:.1f}%"), ("En Entretien", entretien, f"{taux_entretien:.1f}%"), ("Rejetes", rejetes, f"{taux_rejet:.1f}%"), ("En Attente", en_attente, f"{taux_attente:.1f}%"), ("TOTAL", total, "100%")]
-        for i, (label, val, pct) in enumerate(stats_data):
-            ws_stats[f'A{row+i}'].value = label
-            ws_stats[f'B{row+i}'].value = val
-            ws_stats[f'C{row+i}'].value = pct
-            if i == 0:
-                for col in ['A', 'B', 'C']:
-                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
-                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
-            elif i == len(stats_data) - 1:
-                for col in ['A', 'B', 'C']:
-                    ws_stats[f'{col}{row+i}'].font = Font(bold=True, color=primary_blue, name="Calibri")
-                    ws_stats[f'{col}{row+i}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
-            ws_stats[f'A{row+i}'].alignment = Alignment(horizontal="left")
-            ws_stats[f'B{row+i}'].alignment = Alignment(horizontal="center")
-            ws_stats[f'C{row+i}'].alignment = Alignment(horizontal="center")
-        stats_table_end_row = row + len(stats_data) - 1
+        r = 3
+        ws_stats[f'A{r}'].value = "REPARTITION PAR STATUT"
+        ws_stats[f'A{r}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
+        r += 1
+        # En-tete tableau
+        ws_stats[f'A{r}'].value = "Statut"
+        ws_stats[f'B{r}'].value = "Nombre"
+        ws_stats[f'C{r}'].value = "Pourcentage"
+        for col in ['A', 'B', 'C']:
+            ws_stats[f'{col}{r}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
+            ws_stats[f'{col}{r}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        header_stats_row = r
+        r += 1
+        # Donnees (SANS TOTAL pour le pie chart)
+        stats_rows = [("Retenus", retenus, f"{taux_retenu:.1f}%"),
+                      ("En Entretien", entretien, f"{taux_entretien:.1f}%"),
+                      ("Rejetes", rejetes, f"{taux_rejet:.1f}%"),
+                      ("En Attente", en_attente, f"{taux_attente:.1f}%")]
+        data_stats_start = r
+        for label, val, pct in stats_rows:
+            ws_stats[f'A{r}'].value = label
+            ws_stats[f'B{r}'].value = val
+            ws_stats[f'C{r}'].value = pct
+            ws_stats[f'A{r}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{r}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{r}'].alignment = Alignment(horizontal="center")
+            r += 1
+        data_stats_end = r - 1
+        # Ligne TOTAL (exclue du pie chart)
+        ws_stats[f'A{r}'].value = "TOTAL"
+        ws_stats[f'B{r}'].value = total
+        ws_stats[f'C{r}'].value = "100%"
+        for col in ['A', 'B', 'C']:
+            ws_stats[f'{col}{r}'].font = Font(bold=True, color=primary_blue, name="Calibri")
+            ws_stats[f'{col}{r}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
+        # PIE CHART - Position G3 (colonne 7, ligne 3)
         pie = PieChart()
         pie.title = "Repartition des candidatures par statut"
         pie.style = 10
         pie.width = 14
-        pie.height = 8
-        pie_data = Reference(ws_stats, min_col=2, min_row=row, max_row=stats_table_end_row)
-        pie_cats = Reference(ws_stats, min_col=1, min_row=row+1, max_row=stats_table_end_row)
-        pie.add_data(pie_data, titles_from_data=True)
+        pie.height = 10
+        # Reference : colonne B (valeurs), avec titre en header_stats_row
+        pie_values = Reference(ws_stats, min_col=2, min_row=header_stats_row, max_row=data_stats_end)
+        pie_cats = Reference(ws_stats, min_col=1, min_row=data_stats_start, max_row=data_stats_end)
+        pie.add_data(pie_values, titles_from_data=True)
         pie.set_categories(pie_cats)
+        # Labels : uniquement le pourcentage (evite "Nombre; Retenus; 3%")
         pie.dataLabels = DataLabelList()
         pie.dataLabels.showPercent = True
         pie.dataLabels.showVal = False
         pie.dataLabels.showCatName = False
         pie.dataLabels.showSerName = False
         pie.dataLabels.showLegendKey = False
-        pie.legend.position = 'b'
-        pie.legend.includeInLayout = False
-        colors_pie = ["10B981", "F59E0B", "EF4444", "3B82F6"]
-        for idx, color in enumerate(colors_pie):
-            pt = DataPoint(idx=idx)
-            pt.graphicalProperties.solidFill = color
-            pie.series[0].data_points.append(pt)
-        ws_stats.add_chart(pie, "G2")
+        # Pas de légende (les catégories sont dans le tableau à gauche)
+        pie.legend = None
+        # Placement : cellule G3
+        ws_stats.add_chart(pie, "G3")
         # =================================================================
-        # SECTION 2 : REPARTITION PAR POSTE (lignes 20-30) + BAR CHART en G20
+        # SECTION 2 : REPARTITION PAR POSTE (lignes 22-...) + BAR CHART en G22
         # =================================================================
-        row_poste_start = 20
-        ws_stats[f'A{row_poste_start}'].value = "REPARTITION PAR POSTE"
-        ws_stats[f'A{row_poste_start}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
-        row_poste_start += 1
-        ws_stats[f'A{row_poste_start}'].value = "Poste"; ws_stats[f'B{row_poste_start}'].value = "Nombre"; ws_stats[f'C{row_poste_start}'].value = "Pourcentage"
+        r_poste_title = 22
+        ws_stats[f'A{r_poste_title}'].value = "REPARTITION PAR POSTE"
+        ws_stats[f'A{r_poste_title}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
+        r_poste_title += 1
+        ws_stats[f'A{r_poste_title}'].value = "Poste"
+        ws_stats[f'B{r_poste_title}'].value = "Nombre"
+        ws_stats[f'C{r_poste_title}'].value = "Pourcentage"
         for col in ['A', 'B', 'C']:
-            ws_stats[f'{col}{row_poste_start}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
-            ws_stats[f'{col}{row_poste_start}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
-        row_poste_start += 1
+            ws_stats[f'{col}{r_poste_title}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
+            ws_stats[f'{col}{r_poste_title}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        header_poste_row = r_poste_title
+        r_poste_title += 1
         poste_counts = {}
         for c in sorted_candidats:
             poste = c.get('poste', 'Inconnu')
             poste_counts[poste] = poste_counts.get(poste, 0) + 1
         sorted_postes = sorted(poste_counts.items(), key=lambda x: -x[1])
-        postes_data_start = row_poste_start
+        data_poste_start = r_poste_title
         for poste, count in sorted_postes:
-            ws_stats[f'A{row_poste_start}'].value = poste
-            ws_stats[f'B{row_poste_start}'].value = count
-            ws_stats[f'C{row_poste_start}'].value = f"{(count/total*100):.1f}%" if total > 0 else "0%"
-            ws_stats[f'A{row_poste_start}'].alignment = Alignment(horizontal="left", wrap_text=True)
-            ws_stats[f'B{row_poste_start}'].alignment = Alignment(horizontal="center")
-            ws_stats[f'C{row_poste_start}'].alignment = Alignment(horizontal="center")
-            row_poste_start += 1
-        postes_data_end = row_poste_start - 1
+            ws_stats[f'A{r_poste_title}'].value = poste
+            ws_stats[f'B{r_poste_title}'].value = count
+            ws_stats[f'C{r_poste_title}'].value = f"{(count / total * 100):.1f}%" if total > 0 else "0%"
+            ws_stats[f'A{r_poste_title}'].alignment = Alignment(horizontal="left", wrap_text=True)
+            ws_stats[f'B{r_poste_title}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'C{r_poste_title}'].alignment = Alignment(horizontal="center")
+            r_poste_title += 1
+        data_poste_end = r_poste_title - 1
+        # BAR CHART HORIZONTAL - Position G22
         bar_postes = BarChart()
         bar_postes.type = "bar"
         bar_postes.title = "Candidatures par poste"
         bar_postes.style = 10
-        bar_postes.width = 20
-        bar_postes.height = max(8, len(sorted_postes) * 1.2)
-        bar_postes_data = Reference(ws_stats, min_col=2, min_row=postes_data_start, max_row=postes_data_end)
-        bar_postes_cats = Reference(ws_stats, min_col=1, min_row=postes_data_start, max_row=postes_data_end)
-        bar_postes.add_data(bar_postes_data, titles_from_data=False)
-        bar_postes.set_categories(bar_postes_cats)
+        bar_postes.width = 18
+        # Hauteur dynamique : 1.2 lignes par poste, minimum 10
+        bar_postes.height = max(10, len(sorted_postes) * 1.2)
+        bar_values = Reference(ws_stats, min_col=2, min_row=header_poste_row, max_row=data_poste_end)
+        bar_cats = Reference(ws_stats, min_col=1, min_row=data_poste_start, max_row=data_poste_end)
+        bar_postes.add_data(bar_values, titles_from_data=True)
+        bar_postes.set_categories(bar_cats)
         bar_postes.shape = 4
-        s = bar_postes.series[0]
-        s.graphicalProperties.solidFill = "3B82F6"
+        # Pas de légende (noms déjà sur l'axe Y)
         bar_postes.legend = None
-        s.dLbls = DataLabelList()
-        s.dLbls.showVal = True
-        s.dLbls.showCatName = False
-        s.dLbls.showSerName = False
-        s.dLbls.dLblPos = 'outEnd'
-        ws_stats.add_chart(bar_postes, "G20")
+        # Étiquettes de valeur sur les barres
+        s_postes = bar_postes.series[0]
+        s_postes.dLbls = DataLabelList()
+        s_postes.dLbls.showVal = True
+        s_postes.dLbls.showCatName = False
+        s_postes.dLbls.showSerName = False
+        s_postes.dLbls.dLblPos = 'outEnd'
+        # Placement : G22
+        ws_stats.add_chart(bar_postes, "G22")
         # =================================================================
-        # SECTION 3 : TAUX DE REUSSITE (lignes 40-48) + BAR CHART en G40
+        # SECTION 3 : TAUX DE REUSSITE (lignes 42-...) + BAR CHART en G42
         # =================================================================
-        row_taux_start = 40
-        ws_stats[f'A{row_taux_start}'].value = "TAUX DE REUSSITE"
-        ws_stats[f'A{row_taux_start}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
-        row_taux_start += 1
-        ws_stats[f'A{row_taux_start}'].value = "Indicateur"; ws_stats[f'B{row_taux_start}'].value = "Taux (%)"
+        r_taux_title = 42
+        ws_stats[f'A{r_taux_title}'].value = "TAUX DE REUSSITE"
+        ws_stats[f'A{r_taux_title}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
+        r_taux_title += 1
+        ws_stats[f'A{r_taux_title}'].value = "Indicateur"
+        ws_stats[f'B{r_taux_title}'].value = "Taux (%)"
         for col in ['A', 'B']:
-            ws_stats[f'{col}{row_taux_start}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
-            ws_stats[f'{col}{row_taux_start}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
-        row_taux_start += 1
+            ws_stats[f'{col}{r_taux_title}'].font = Font(bold=True, color="FFFFFF", name="Calibri")
+            ws_stats[f'{col}{r_taux_title}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
+        header_taux_row = r_taux_title
+        r_taux_title += 1
         taux_items = [("Taux Retenus", taux_retenu), ("Taux Entretien", taux_entretien), ("Taux Rejet", taux_rejet), ("Taux En Attente", taux_attente)]
-        taux_data_start = row_taux_start
+        data_taux_start = r_taux_title
         for label, value in taux_items:
-            ws_stats[f'A{row_taux_start}'].value = label
-            ws_stats[f'B{row_taux_start}'].value = round(value, 1)
-            ws_stats[f'A{row_taux_start}'].alignment = Alignment(horizontal="left")
-            ws_stats[f'B{row_taux_start}'].alignment = Alignment(horizontal="center")
-            ws_stats[f'B{row_taux_start}'].font = Font(bold=True, size=11, name="Calibri")
-            row_taux_start += 1
-        taux_data_end = row_taux_start - 1
+            ws_stats[f'A{r_taux_title}'].value = label
+            ws_stats[f'B{r_taux_title}'].value = round(value, 1)
+            ws_stats[f'A{r_taux_title}'].alignment = Alignment(horizontal="left")
+            ws_stats[f'B{r_taux_title}'].alignment = Alignment(horizontal="center")
+            ws_stats[f'B{r_taux_title}'].font = Font(bold=True, size=11, name="Calibri")
+            r_taux_title += 1
+        data_taux_end = r_taux_title - 1
+        # BAR CHART VERTICAL - Position G42
         bar_taux = BarChart()
         bar_taux.type = "col"
         bar_taux.title = "Taux de reussite par categorie"
@@ -1483,32 +1532,34 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         bar_taux.height = 10
         bar_taux.y_axis.title = "Pourcentage (%)"
         bar_taux.y_axis.scaling.max = 100
-        bar_taux_data = Reference(ws_stats, min_col=2, min_row=taux_data_start, max_row=taux_data_end)
-        bar_taux_cats = Reference(ws_stats, min_col=1, min_row=taux_data_start, max_row=taux_data_end)
-        bar_taux.add_data(bar_taux_data, titles_from_data=False)
+        bar_taux_values = Reference(ws_stats, min_col=2, min_row=header_taux_row, max_row=data_taux_end)
+        bar_taux_cats = Reference(ws_stats, min_col=1, min_row=data_taux_start, max_row=data_taux_end)
+        bar_taux.add_data(bar_taux_values, titles_from_data=True)
         bar_taux.set_categories(bar_taux_cats)
-        # ✅ CORRECTION : labels en bas, uniquement la valeur (pas "Série1; Nom;")
+        # Pas de légende (catégories déjà sur l'axe X)
         bar_taux.legend = None
+        # Étiquettes de valeur au-dessus des barres
         s_taux = bar_taux.series[0]
         s_taux.dLbls = DataLabelList()
         s_taux.dLbls.showVal = True
         s_taux.dLbls.showCatName = False
         s_taux.dLbls.showSerName = False
         s_taux.dLbls.showPercent = False
-        s_taux.dLbls.dLblPos = 'b'  # ✅ Position : en bas de la barre
-        colors_taux = ["10B981", "F59E0B", "EF4444", "3B82F6"]
-        for idx, color in enumerate(colors_taux):
-            pt = DataPoint(idx=idx)
-            pt.graphicalProperties.solidFill = color
-            bar_taux.series[0].data_points.append(pt)
-        ws_stats.add_chart(bar_taux, "G40")
+        s_taux.dLbls.dLblPos = 'outEnd'
+        # Placement : G42
+        ws_stats.add_chart(bar_taux, "G42")
+        # ===== Largeurs colonnes =====
         ws_stats.column_dimensions['A'].width = 42
         ws_stats.column_dimensions['B'].width = 14
         ws_stats.column_dimensions['C'].width = 14
         ws_stats.column_dimensions['D'].width = 3
         ws_stats.column_dimensions['E'].width = 3
         ws_stats.column_dimensions['F'].width = 3
-        buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+        ws_stats.column_dimensions['G'].width = 5
+        # ===== SAUVEGARDE =====
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
         return buf
     except Exception as e:
         logger.error(f"Erreur generation Excel: {e}")
@@ -2365,7 +2416,7 @@ def require_cdotchad_read_key():
     return None
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
-    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.6', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.7', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
     auth_error = require_cdotchad_read_key()
