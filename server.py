@@ -16,9 +16,6 @@ try:
 except ImportError:
     pass
 
-# =====================================================================
-# IMPORTS EXTRACTION DE TEXTE (OCR POUR PDF SCANNÉS)
-# =====================================================================
 try:
     import pdfplumber
     PDFPLUMBER_AVAILABLE = True
@@ -284,7 +281,7 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
-        'version': 'v15.8-import-grille',
+        'version': 'v15.9-grille-complete',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
@@ -304,7 +301,9 @@ def health_check():
             'zip_debug_route': True,
             'failfast_rate_limit': True,
             'import_grille': True,
-            'version': 'v15.8-import-grille'
+            'grille_sections_b_c': True,
+            'seuil_rejet': True,
+            'version': 'v15.9-grille-complete'
         }
     }), 200
 
@@ -654,7 +653,7 @@ POSTES_ACTIFS = ["Chef de Division MRC (Multinationale et Regionale Corporate)",
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
 
 # =====================================================================
-# GRILLES D'EVALUATION
+# GRILLES D'EVALUATION (avec sections B, C et seuil_rejet)
 # =====================================================================
 GRILLE = {
     "Chef de Division Local Corporate": {
@@ -664,7 +663,8 @@ GRILLE = {
         "points_attention": ["Parcours exclusivement back-office ou risques sans experience commerciale Local Corporate/SME (PME)", "Profil techniquement solide (credit, analyse) mais sans experience manageriale ni pilotage de P&L", "Experiences tres courtes (moins de 2 ans par poste) sans progression hierarchique visible", "CV sans resultats chiffres (missions decrites en responsabilites sans livrables ni indicateurs atteints)", "Mobilite geographique ou sectorielle excessive sans ancrage dans le secteur bancaire Local Corporate", "Trous inexpliques dans le parcours ou incoherences entre les postes declares"],
         "scores_max": {"experience_corporate": 3, "management": 3, "risque_credit": 2, "cross_selling": 2, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1},
         "regles_metier": ["Chef d'agence / Directeur d'agence : valide automatiquement le management, le portefeuille commercial et le risque de credit (NPL/provisions).", "Gestionnaire de portefeuille / Relationship Manager SME/Corporate : valide automatiquement l'exposition au risque de credit et la gestion des impayes.", "Bac+3 compensable par 10+ annees d'experience averee en SME/Local Corporate."],
-        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14,
+        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14, "seuil_rejet": 7,
+        "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [],
         "description": "Chef de Division Local Corporate - Pilotage d'une activite commerciale SME/Corporate"
     },
     "Chef de Division MRC (Multinationale et Regionale Corporate)": {
@@ -674,7 +674,8 @@ GRILLE = {
         "points_attention": ["Parcours exclusivement PME ou retail, sans exposition au segment des grands comptes", "Role commercial sans dimension manageriale reelle (incompatible avec un poste de chef de division)", "Absence de realisations chiffrees : CV descriptif de fonctions, sans livrables ni resultats mesurables", "Experiences tres courtes (< 1 an par poste) sans progression visible dans la carriere", "Maitrise des outils non mentionnee (ni CRM, ni systeme bancaire, ni plateforme digitale)", "Trous inexpliques dans le parcours professionnel", "Anglais absent ou simplement mentionne comme 'notions' — insuffisant pour ce poste"],
         "scores_max": {"experience_corporate_mrc": 3, "management_equipe_corporate": 3, "produits_corporate": 2, "coherence_parcours": 2, "anglais_atteste": 2, "qualite_cv": 1, "lettre_motivation": 1},
         "regles_metier": ["La maitrise de l'anglais est OBLIGATOIRE et non negociable : 'notions' ou absence = eliminatoire.", "Un profil purement PME/retail sans exposition grands comptes est eliminatoire, meme avec un excellent diplome.", "Une lettre de motivation generique ou copiee/collee constitue un signal negatif fort.", "Bac+4 / Bac+5 minimum en Finance, Banque, Economie, Gestion, Droit des affaires ou equivalent.", "Une experience dans une banque panafricaine/internationale (Ecobank, UBA, Orabank, Standard Bank, SG, etc.) est un signal fort.", "Prestige de l'etablissement de formation sans experience operationnelle correspondante = non determinant.", "Accumulation de diplomes generaux sans exposition au corporate bancaire = non determinant."],
-        "seuils": {"prioritaire": 11, "potentiel": 9}, "score_max_total": 14,
+        "seuils": {"prioritaire": 11, "potentiel": 9}, "score_max_total": 14, "seuil_rejet": 9,
+        "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [],
         "description": "Chef de Division MRC (Multinationale et Regionale Corporate) - Pilotage du segment MNC/Corporate/Grandes Entreprises"
     },
     "Chargé de Trade Finance": {
@@ -684,7 +685,8 @@ GRILLE = {
         "points_attention": ["Parcours exclusivement back-office generaliste sans exposition aux operations documentaires", "Profil de gestionnaire de dossiers administratifs, sans maitrise des UCP/URDG ni de l'utilisation de SWIFT", "Experiences tres courtes (< 1 an par poste) ou changements frequents d'etablissements sans progression visible", "CV sans aucun resultat operationnel chiffre : missions decrites sous forme de taches, sans livrables ni indicateurs atteints", "Mobilite sectorielle excessive (hors banque/finance) sans ancrage dans les operations de commerce international", "Trous inexpliques dans le parcours ou incoherences entre les postes declares et les competences revendiquees"],
         "scores_max": {"maitrise_instruments_trade": 3, "connaissance_regles_usances": 2, "conformite_reglementaire": 2, "maitrise_outils_swift": 2, "relation_clientele_entreprises": 2, "coherence_progression_parcours": 2, "qualite_cv_lettre": 1},
         "regles_metier": ["Bac+3 minimum en Banque, Finance, Commerce International, Economie, Gestion ou equivalent.", "Licence professionnelle ou Master en Techniques Bancaires ou Commerce International : atout significatif.", "Certification ICC (CDCS, CSDG) ou CGFT : tres appreciee.", "Formation specialisee en reglementation des changes de la CEMAC ou en LCB-FT : atout.", "Prestige de l'ecole sans lien direct avec la technicite des operations documentaires : a relativiser.", "Diplomes multiples sans progression vers la specialisation en Trade Finance : a relativiser.", "Niveau Bac+3 non bancaire compensable uniquement par 5+ ans d'experience averee en Trade Finance operationnel."],
-        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14,
+        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14, "seuil_rejet": 7,
+        "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [],
         "description": "Chargé de Trade Finance - Operations de commerce international et instruments documentaires"
     },
     "Data Analyst Finance": {
@@ -694,24 +696,25 @@ GRILLE = {
         "points_attention": ["Profil purement comptable sans exposition aux outils BI ou au reporting de gestion", "Profil exclusivement IT / developpeur sans connaissance financiere", "Experience uniquement academique ou stage sans production de reportings reels en environnement professionnel", "CV sans aucun outil cite nommement", "Missions decrites en termes generiques sans livrables precis ni resultats mesurables", "Trous inexpliques dans le parcours ou experiences tres courtes sans progression visible"],
         "scores_max": {"experience_finance_data": 3, "outils_bi": 3, "sql": 2, "exposition_bancaire": 2, "coherence_parcours": 2, "qualite_cv": 1, "competences_avancees": 1},
         "regles_metier": ["Bac+3 compensable par 4-5 ans d'experience averee en analyse financiere et BI.", "La maitrise d'Excel (TCD, Power Query) est un pre-requis absolu et non negociable."],
-        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14,
+        "seuils": {"prioritaire": 11, "potentiel": 7}, "score_max_total": 14, "seuil_rejet": 7,
+        "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [],
         "description": "Data Analyst Finance - Analyse de donnees financieres et reporting"
     }
 }
-GRILLE["Responsable Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"], "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"], "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"], "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11, "description": "Responsable Administration de Credit - Gestion des dossiers de credit"}
-GRILLE["Analyste Credit CCB"] = {"eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"], "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"], "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"], "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"], "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10, "description": "Analyste Credit CCB - Analyse de risque de credit"}
-GRILLE["Archiviste (Administration Credit)"] = {"eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"], "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"], "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"], "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"], "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7, "description": "Archiviste - Gestion documentaire"}
-GRILLE["Senior Finance Officer"] = {"eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"], "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"], "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque ou institution financiere", "Maitrise des normes IFRS", "Experience en audit ou controle interne"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"], "scores_max": {"experience_finance": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9, "description": "Senior Finance Officer - Gestion financiere et reporting"}
-GRILLE["Market Risk Officer"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"], "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"], "signaux_forts": ["Certification PRM (Professional Risk Manager)", "Experience en banque d'investissement", "Maitrise des modeles de risque avances", "Connaissance de la reglementation COBAC"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des outils et methodes"], "seuils": {"prioritaire": 7, "potentiel": 5}, "scores_max": {"experience_risque": 3, "management": 1, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 8, "description": "Market Risk Officer - Gestion des risques de marche"}
-GRILLE["IT Reseau & Infrastructure"] = {"eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"], "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"], "signaux_forts": ["Certifications Cisco (CCNA, CCNP)", "Certifications Microsoft", "Experience en Cybersecurite", "Connaissance des normes de securite bancaire"], "points_attention": ["Profil sans certification", "Experience uniquement en support sans administration", "CV sans mention des technologies maitrisees"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_it": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"}
-GRILLE["Auditeur interne"] = {"eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"], "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"], "signaux_forts": ["Certification CIA (Certified Internal Auditor)", "Experience en banque", "Connaissance des normes internationales d'audit", "Experience en audit des risques operationnels"], "points_attention": ["Profil sans experience en audit", "Experience uniquement en comptabilite sans audit", "CV sans mention des missions d'audit"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_audit": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Auditeur interne - Audit et controle des risques"}
-GRILLE["Chef service controle des engagements"] = {"eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"], "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"], "signaux_forts": ["Experience en management d'equipe", "Connaissance des normes COBAC", "Certification en risque de credit", "Experience dans une banque internationale"], "points_attention": ["Profil sans experience en controle", "Experience uniquement en analyse sans controle", "CV sans mention des indicateurs de suivi"], "seuils": {"prioritaire": 10, "potentiel": 7}, "scores_max": {"experience_credit": 3, "management": 3, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 13, "description": "Chef service controle des engagements - Supervision du controle credit"}
-GRILLE["Chef service IT (maintenance/support)"] = {"eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"], "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"], "signaux_forts": ["Certification ITIL", "Experience en banque", "Connaissance des systemes bancaires (Core Banking)", "Management d'equipe IT"], "points_attention": ["Profil sans experience en management", "Experience uniquement en developpement sans maintenance", "CV sans mention des outils de gestion"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_it": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service IT - Supervision des activites IT"}
-GRILLE["Chef service finance"] = {"eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"], "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"], "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque", "Maitrise des normes IFRS", "Connaissance des Core Banking", "Management d'equipe financiere"], "points_attention": ["Profil sans experience en management", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_finance": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service finance - Supervision des activites financieres"}
-GRILLE["Chef service risques de marche"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"], "signaux_forts": ["Certification PRM ou FRM", "Experience en banque d'investissement", "Connaissance de la reglementation COBAC", "Management d'equipe risque", "Experience en modelisation financiere"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service risques de marche - Supervision des risques de marche"}
-GRILLE["Chef service reporting reglementaire"] = {"eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"], "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"], "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"}
-GRILLE["Chef de Section Compensation"] = {"eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"], "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"], "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"], "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef de Section Compensation - Supervision des activites de compensation"}
-GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
+GRILLE["Responsable Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit ou dans un service credit", "Niveau de diplome inferieur a Bac +3", "Moins de 3 ans d'experience dans le secteur bancaire", "Aucune connaissance des processus de montage et d'instruction de credit"], "a_verifier": ["A instruit des dossiers de credit en respectant les procedures", "A assure la mise en place et le suivi des garanties", "A travaille avec un Core Banking (FLEXCUBE, T24)", "A participe a l'elaboration des rapports de suivi de portefeuille", "A une connaissance de la reglementation bancaire (COBAC)"], "signaux_forts": ["Experience dans un service Administration de Credit", "Maitrise des outils de gestion de credit", "Connaissance des processus de recouvrement", "Certification en gestion de credit ou analyse financiere"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement sans instruction de credit", "CV sans precision sur le type de credits traites"], "scores_max": {"experience_credit": 3, "management": 1, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 10, "potentiel": 7}, "score_max_total": 11, "seuil_rejet": 7, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Responsable Administration de Credit - Gestion des dossiers de credit"}
+GRILLE["Analyste Credit CCB"] = {"eliminatoire": ["Aucune experience en analyse de credit ou dans une banque", "Niveau de diplome inferieur a Bac +3", "Aucune connaissance de l'analyse financiere d'entreprises"], "a_verifier": ["A realise des analyses financieres de dossiers de credit", "A produit des rapports d'analyse et des recommandations", "A travaille avec des outils d'analyse de credit", "A une connaissance des normes IFRS et de la reglementation"], "signaux_forts": ["Experience en analyse de risque de credit", "Certification en analyse financiere", "Maitrise des ratios financiers et de l'analyse de bilan", "Connaissance du secteur SME/PME"], "points_attention": ["Profil sans experience en analyse credit", "Experience uniquement en back-office sans analyse", "CV sans mention des methodes d'analyse utilisees"], "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 10, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Analyste Credit CCB - Analyse de risque de credit"}
+GRILLE["Archiviste (Administration Credit)"] = {"eliminatoire": ["Aucune experience en archivage ou gestion documentaire", "Niveau de diplome inferieur a Bac +2"], "a_verifier": ["A experience en gestion de dossiers physiques et electroniques", "Maitrise des outils de GED (Gestion Electronique de Documents)", "Connaissance des procedures de classification et d'archivage", "Experience dans le secteur bancaire ou financier"], "signaux_forts": ["Certification en archivage ou GED", "Experience dans un service bancaire", "Connaissance des normes d'archivage (ISO)", "Maitrise de l'outil informatique"], "points_attention": ["Experience uniquement en saisie sans gestion d'archives", "CV sans mention des outils utilises", "Parcours sans progression"], "scores_max": {"experience_archivage": 3, "management": 0, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 6, "potentiel": 4}, "score_max_total": 7, "seuil_rejet": 4, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Archiviste - Gestion documentaire"}
+GRILLE["Senior Finance Officer"] = {"eliminatoire": ["Aucune experience en finance d'entreprise ou reporting financier", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance"], "a_verifier": ["A produit des rapports financiers periodiques", "A participe a l'elaboration des budgets", "A assure le suivi de la tresorerie", "A travaille avec des outils de gestion financiere (SAP, Oracle)", "A une experience en controle de gestion"], "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque ou institution financiere", "Maitrise des normes IFRS", "Experience en audit ou controle interne"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"], "scores_max": {"experience_finance": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "seuils": {"prioritaire": 8, "potentiel": 6}, "score_max_total": 9, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Senior Finance Officer - Gestion financiere et reporting"}
+GRILLE["Market Risk Officer"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Aucune connaissance des produits financiers et des risques associes"], "a_verifier": ["A evalue les risques de marche (taux, change, actions)", "A produit des rapports de risque (VaR, stress tests)", "A travaille avec des outils de risque (Murex, RiskMetrics)", "A une connaissance des normes Bâle III"], "signaux_forts": ["Certification PRM (Professional Risk Manager)", "Experience en banque d'investissement", "Maitrise des modeles de risque avances", "Connaissance de la reglementation COBAC"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des outils et methodes"], "seuils": {"prioritaire": 7, "potentiel": 5}, "scores_max": {"experience_risque": 3, "management": 1, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 8, "seuil_rejet": 5, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Market Risk Officer - Gestion des risques de marche"}
+GRILLE["IT Reseau & Infrastructure"] = {"eliminatoire": ["Aucune experience en administration reseau ou infrastructure IT", "Niveau de diplome inferieur a Bac +3", "Aucune certification IT reconnue"], "a_verifier": ["A administre des reseaux (Cisco, Juniper)", "A gere des infrastructures serveurs (Windows, Linux)", "A assure la securite des reseaux", "A experience en virtualisation (VMware, Hyper-V)", "A travaille dans le secteur bancaire ou financier"], "signaux_forts": ["Certifications Cisco (CCNA, CCNP)", "Certifications Microsoft", "Experience en Cybersecurite", "Connaissance des normes de securite bancaire"], "points_attention": ["Profil sans certification", "Experience uniquement en support sans administration", "CV sans mention des technologies maitrisees"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_it": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "IT Reseau & Infrastructure - Gestion des infrastructures IT"}
+GRILLE["Auditeur interne"] = {"eliminatoire": ["Aucune experience en audit interne ou externe", "Niveau de diplome inferieur a Bac +4", "Aucune certification en audit"], "a_verifier": ["A realise des missions d'audit", "A produit des rapports d'audit avec recommandations", "A une connaissance des normes d'audit", "A travaille dans le secteur bancaire", "A une connaissance de la reglementation"], "signaux_forts": ["Certification CIA (Certified Internal Auditor)", "Experience en banque", "Connaissance des normes internationales d'audit", "Experience en audit des risques operationnels"], "points_attention": ["Profil sans experience en audit", "Experience uniquement en comptabilite sans audit", "CV sans mention des missions d'audit"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_audit": 3, "management": 2, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Auditeur interne - Audit et controle des risques"}
+GRILLE["Chef service controle des engagements"] = {"eliminatoire": ["Aucune experience en controle des engagements ou risque de credit", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire"], "a_verifier": ["A supervise des activites de controle des engagements", "A assure le suivi du portefeuille de credits", "A produit des rapports de controle et de conformite", "A une connaissance de la reglementation bancaire", "A encadre une equipe"], "signaux_forts": ["Experience en management d'equipe", "Connaissance des normes COBAC", "Certification en risque de credit", "Experience dans une banque internationale"], "points_attention": ["Profil sans experience en controle", "Experience uniquement en analyse sans controle", "CV sans mention des indicateurs de suivi"], "seuils": {"prioritaire": 10, "potentiel": 7}, "scores_max": {"experience_credit": 3, "management": 3, "risque_credit": 3, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 13, "seuil_rejet": 7, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Chef service controle des engagements - Supervision du controle credit"}
+GRILLE["Chef service IT (maintenance/support)"] = {"eliminatoire": ["Aucune experience en maintenance IT ou support", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management d'equipe"], "a_verifier": ["A supervise une equipe de maintenance IT", "A assure la gestion des incidents et des demandes", "A mis en place des procedures de maintenance", "A travaille avec des outils de ticketing", "A une connaissance des normes ITIL"], "signaux_forts": ["Certification ITIL", "Experience en banque", "Connaissance des systemes bancaires (Core Banking)", "Management d'equipe IT"], "points_attention": ["Profil sans experience en management", "Experience uniquement en developpement sans maintenance", "CV sans mention des outils de gestion"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_it": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Chef service IT - Supervision des activites IT"}
+GRILLE["Chef service finance"] = {"eliminatoire": ["Aucune experience en finance ou comptabilite", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience en finance", "Aucune experience en management"], "a_verifier": ["A supervise les activites financieres", "A produit des rapports financiers", "A assure le reporting a la direction", "A participe a l'elaboration des budgets", "A une connaissance de la reglementation bancaire"], "signaux_forts": ["Certification en finance (CFA, CPA)", "Experience en banque", "Maitrise des normes IFRS", "Connaissance des Core Banking", "Management d'equipe financiere"], "points_attention": ["Profil sans experience en management", "Experience uniquement en comptabilite sans reporting", "CV sans mention des outils et methodes"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_finance": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Chef service finance - Supervision des activites financieres"}
+GRILLE["Chef service risques de marche"] = {"eliminatoire": ["Aucune experience en gestion des risques de marche", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise les activites de gestion des risques de marche", "A produit des rapports de risque (VaR, stress tests)", "A assure le reporting reglementaire", "A une connaissance des normes Bâle III", "A encadre une equipe"], "signaux_forts": ["Certification PRM ou FRM", "Experience en banque d'investissement", "Connaissance de la reglementation COBAC", "Management d'equipe risque", "Experience en modelisation financiere"], "points_attention": ["Profil sans experience en risque de marche", "Experience uniquement en risque de credit", "CV sans mention des methodes de calcul"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_risque": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Chef service risques de marche - Supervision des risques de marche"}
+GRILLE["Chef service reporting reglementaire"] = {"eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"], "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"], "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"}
+GRILLE["Chef de Section Compensation"] = {"eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"], "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"], "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"], "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Chef de Section Compensation - Supervision des activites de compensation"}
+GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
 
 # =====================================================================
 # GESTION DYNAMIQUE DES POSTES (is_actif par defaut = True)
@@ -739,7 +742,22 @@ def sync_postes_to_memory():
             POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
             GRILLE = {}
             for row in response.data:
-                GRILLE[row['poste']] = {'eliminatoire': row.get('eliminatoire', []), 'a_verifier': row.get('a_verifier', []), 'signaux_forts': row.get('signaux_forts', []), 'points_attention': row.get('points_attention', []), 'scores_max': row.get('scores_max', {}), 'regles_metier': row.get('regles_metier', []), 'seuils': row.get('seuils', {"prioritaire": 11, "potentiel": 7}), 'score_max_total': row.get('score_max_total', 14), 'description': row.get('description', '')}
+                GRILLE[row['poste']] = {
+                    'eliminatoire': row.get('eliminatoire', []),
+                    'a_verifier': row.get('a_verifier', []),
+                    'signaux_forts': row.get('signaux_forts', []),
+                    'points_attention': row.get('points_attention', []),
+                    'scores_max': row.get('scores_max', {}),
+                    'regles_metier': row.get('regles_metier', []),
+                    'seuils': row.get('seuils', {"prioritaire": 11, "potentiel": 7}),
+                    'score_max_total': row.get('score_max_total', 14),
+                    'seuil_rejet': row.get('seuil_rejet', row.get('seuils', {}).get('potentiel', 7)),
+                    'lettre_utile': row.get('lettre_utile', []),
+                    'lettre_penalisante': row.get('lettre_penalisante', []),
+                    'diplomes_cibles': row.get('diplomes_cibles', []),
+                    'diplomes_relativiser': row.get('diplomes_relativiser', []),
+                    'description': row.get('description', '')
+                }
             for poste, grille_data in default_grille.items():
                 if poste not in GRILLE:
                     GRILLE[poste] = grille_data
@@ -849,7 +867,24 @@ def save_poste_config():
             except: pass
         return default if default is not None else {}
 
-    payload = {'poste': poste_name, 'description': data.get('description', '').strip(), 'is_actif': bool(data.get('is_actif', True)), 'eliminatoire': safe_list(data.get('eliminatoire', [])), 'a_verifier': safe_list(data.get('a_verifier', [])), 'signaux_forts': safe_list(data.get('signaux_forts', [])), 'points_attention': safe_list(data.get('points_attention', [])), 'scores_max': safe_dict(data.get('scores_max'), {}), 'regles_metier': safe_list(data.get('regles_metier', [])), 'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}), 'score_max_total': int(data.get('score_max_total', 14))}
+    payload = {
+        'poste': poste_name,
+        'description': data.get('description', '').strip(),
+        'is_actif': bool(data.get('is_actif', True)),
+        'eliminatoire': safe_list(data.get('eliminatoire', [])),
+        'a_verifier': safe_list(data.get('a_verifier', [])),
+        'signaux_forts': safe_list(data.get('signaux_forts', [])),
+        'points_attention': safe_list(data.get('points_attention', [])),
+        'scores_max': safe_dict(data.get('scores_max'), {}),
+        'regles_metier': safe_list(data.get('regles_metier', [])),
+        'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}),
+        'score_max_total': int(data.get('score_max_total', 14)),
+        'seuil_rejet': int(data.get('seuil_rejet', data.get('seuils', {}).get('potentiel', 7))),
+        'lettre_utile': safe_list(data.get('lettre_utile', [])),
+        'lettre_penalisante': safe_list(data.get('lettre_penalisante', [])),
+        'diplomes_cibles': safe_list(data.get('diplomes_cibles', [])),
+        'diplomes_relativiser': safe_list(data.get('diplomes_relativiser', []))
+    }
     try:
         supabase.table('postes_config').upsert(payload).execute()
         sync_postes_to_memory()
@@ -895,7 +930,7 @@ def delete_poste_config(poste_name):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF
+# ✅ IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF (VERSION AMÉLIORÉE)
 # =====================================================================
 @app.route('/api/admin/postes/import-grille', methods=['POST'])
 @jwt_required()
@@ -903,7 +938,7 @@ def import_grille_from_file():
     """
     Extrait automatiquement les critères d'une grille depuis un fichier Word ou PDF.
     Reconnaît les sections : éliminatoires, à vérifier, signaux forts, points d'attention,
-    scoring, seuils, et nom du poste.
+    scoring (intitulés EXACTS), seuils, lettre (B), diplômes (C), et nom du poste.
     """
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
@@ -939,11 +974,13 @@ def import_grille_from_file():
 
 def parse_grille_from_text(text, filename):
     """
-    Parse intelligent d'une grille de recrutement.
-    Détecte les sections par emojis, mots-clés et patterns.
+    Parse intelligent avec 4 phases :
+    1. Localisation stricte par emojis
+    2. Extraction par pattern (▸, •, -)
+    3. Validation sémantique
+    4. Réattribution + dédoublonnage
     """
-    lines = text.split('\n')
-    lines = [l.strip() for l in lines if l.strip()]
+    lines = [l.strip() for l in text.split('\n') if l.strip()]
     full_text = '\n'.join(lines)
     
     result = {
@@ -955,6 +992,7 @@ def parse_grille_from_text(text, filename):
         'points_attention': [],
         'scores_max': {},
         'score_max_total': 14,
+        'seuil_rejet': 7,
         'seuils': {'prioritaire': 11, 'potentiel': 7},
         'lettre_utile': [],
         'lettre_penalisante': [],
@@ -963,98 +1001,224 @@ def parse_grille_from_text(text, filename):
     }
     
     # =================================================================
-    # 1. NOM DU POSTE
+    # PHASE 1 : NOM DU POSTE
     # =================================================================
     title_patterns = [
         r'(?:Grille\s+de\s+pr[ée]s[ée]lection\s+(?:des\s+CV)?\s*[-–—]?\s*)(.+?)(?:\s*$)',
         r'(?:Crit[èe]res\s+de\s+pr[ée]s[ée]lection\s*(?:des\s+CV)?)\s*[-–—]?\s*(.+?)(?:\s*$)',
         r'^(.+?Chef(?:fe)?\s*(?:de|d\')?\s*[^|\n]+)',
+        r'Assistant.*?Manager.*?Chef.*?Cabinet',
     ]
     for pattern in title_patterns:
         m = re.search(pattern, full_text, re.IGNORECASE)
         if m:
-            candidate = m.group(1).strip()
-            if len(candidate) > 5 and len(candidate) < 100:
+            candidate = m.group(0).strip() if 'Assistant' in pattern else m.group(1).strip()
+            if 10 < len(candidate) < 100:
                 result['poste'] = candidate
                 break
     
     if not result['poste']:
-        for line in lines[:15]:
-            if any(kw in line for kw in ['Chef', 'Chargé', 'Responsable', 'Analyste', 'Auditeur', 'Archiviste', 'Assistant', 'Assistante']):
+        for line in lines[:20]:
+            if any(kw in line for kw in ['Chef', 'Chargé', 'Responsable', 'Analyste', 'Auditeur', 'Archiviste', 'Assistant']):
                 result['poste'] = line[:80]
                 break
     
     # =================================================================
-    # 2. SECTIONS PAR EMOJIS (🔴🟠🟡⚠️) — le plus fiable
+    # PHASE 2 : LOCALISATION STRICTE DES SECTIONS PAR EMOJIS
     # =================================================================
-    emoji_sections = {
+    emoji_markers = {
         '🔴': 'eliminatoire',
         '🟠': 'a_verifier',
         '🟡': 'signaux_forts',
         '⚠️': 'points_attention',
         '⚠': 'points_attention',
+        '✔️': 'lettre_utile',
+        '✔': 'lettre_utile',
+        '❌': 'lettre_penalisante',
+        'ℹ️': 'diplomes_relativiser',
+        'ℹ': 'diplomes_relativiser',
     }
     
-    current_section = None
-    current_items = []
+    # Pour les sections B et C, on cherche par mots-clés de titre
+    section_title_markers = {
+        'Utile si': 'lettre_utile',
+        'Pénalisante si': 'lettre_penalisante',
+        'Penalisante si': 'lettre_penalisante',
+        'Profil ciblé': 'diplomes_cibles',
+        'Profil cible': 'diplomes_cibles',
+        'À relativiser': 'diplomes_relativiser',
+        'A relativiser': 'diplomes_relativiser',
+    }
     
-    for line in lines:
-        detected_section = None
-        for emoji, section_key in emoji_sections.items():
-            if emoji in line:
-                detected_section = section_key
-                break
-        
-        if detected_section:
-            if current_section and current_items:
-                result[current_section].extend(current_items)
-            current_section = detected_section
-            current_items = []
-            
-            after_emoji = line.split(emoji, 1)[-1].strip() if emoji in line else ''
-            items_in_title = re.split(r'[▸•►▶·]\s*', after_emoji)
-            for item in items_in_title:
-                item = item.strip()
-                if item and len(item) > 10:
-                    current_items.append(item)
-        elif current_section:
-            item = re.sub(r'^[▸•►▶·\-–—]\s*', '', line).strip()
-            if item and len(item) > 15:
-                current_items.append(item)
+    # Trouver toutes les positions d'emojis dans le texte
+    section_positions = []
+    for emoji, section_key in emoji_markers.items():
+        pos = full_text.find(emoji)
+        if pos != -1:
+            section_positions.append((pos, section_key, emoji))
     
-    if current_section and current_items:
-        result[current_section].extend(current_items)
+    # Pour les sections B et C, chercher par titre
+    for title_kw, section_key in section_title_markers.items():
+        pos = full_text.lower().find(title_kw.lower())
+        if pos != -1:
+            # Vérifier qu'on n'a pas déjà cette section via emoji
+            already_has = any(sk == section_key for (_, sk, _) in section_positions)
+            if not already_has:
+                section_positions.append((pos, section_key, title_kw))
+    
+    # Trier par position
+    section_positions.sort(key=lambda x: x[0])
+    
+    # Extraire le texte de chaque section (de son marqueur jusqu'au prochain)
+    sections_text = {}
+    for i, (pos, section_key, marker) in enumerate(section_positions):
+        start = pos + len(marker)
+        if i + 1 < len(section_positions):
+            end = section_positions[i + 1][0]
+        else:
+            end = len(full_text)
+        sections_text[section_key] = full_text[start:end]
     
     # =================================================================
-    # 3. FALLBACK PAR MOTS-CLÉS si emojis non détectés
+    # PHASE 3 : EXTRACTION DES ITEMS PAR PATTERN
+    # =================================================================
+    item_pattern = re.compile(r'^\s*[▸•►▶·\-–—]\s*(.+)$')
+    
+    def extract_items_from_section(section_text):
+        items = []
+        for line in section_text.split('\n'):
+            line = line.strip()
+            if not line:
+                continue
+            m = item_pattern.match(line)
+            if m:
+                item = m.group(1).strip()
+                if len(item) < 15:
+                    continue
+                if len(item) > 500:
+                    continue
+                if '→' in item and 'Absence' in item:
+                    continue
+                if item.startswith('Absence de ces éléments'):
+                    continue
+                items.append(item)
+        return items
+    
+    for section_key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention',
+                        'lettre_utile', 'lettre_penalisante', 'diplomes_cibles', 'diplomes_relativiser']:
+        if section_key in sections_text:
+            result[section_key] = extract_items_from_section(sections_text[section_key])
+    
+    # =================================================================
+    # PHASE 4 : VALIDATION SÉMANTIQUE + RÉATTRIBUTION
+    # =================================================================
+    semantic_rules = {
+        'eliminatoire': {
+            'must_have': ['aucune', 'moins de', 'inférieur', 'incomplet', 'absence', 'non', 'pas de', 'niveau de diplôme'],
+            'must_not_have': ['a-t-il', 'a-t-elle', 'expérience au sein', 'poste de', 'maîtrise'],
+        },
+        'a_verifier': {
+            'must_have': ['a-t-il', 'a-t-elle', 'géré', 'préparé', 'tenu', 'assuré', 'encadré', 'évolué'],
+            'must_not_have': ['aucune', 'rejet', 'éliminatoire'],
+        },
+        'signaux_forts': {
+            'must_have': ['poste de', 'expérience au sein', 'secrétariat de', 'réalisations', 'anglais', 'formation', 'maîtrise', 'connaissance'],
+            'must_not_have': ['aucune', 'moins de', 'limité', 'mal rédigé'],
+        },
+        'points_attention': {
+            'must_have': ['limité', 'uniquement', 'courtes', 'mal rédigé', 'fautes', 'trous', 'incohérences', 'généralités'],
+            'must_not_have': ['a-t-il', 'poste de chef', 'maîtrise avancée'],
+        },
+    }
+    
+    def validate_item_semantics(item, section_key):
+        rules = semantic_rules.get(section_key, {})
+        item_lower = item.lower()
+        for kw in rules.get('must_not_have', []):
+            if kw in item_lower:
+                return False
+        must_have = rules.get('must_have', [])
+        if must_have:
+            has_any = any(kw in item_lower for kw in must_have)
+            if not has_any:
+                return None
+        return True
+    
+    all_items_by_section = {k: list(v) for k, v in result.items() 
+                           if k in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention']}
+    
+    for key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention']:
+        result[key] = []
+    
+    for section_key, items in all_items_by_section.items():
+        for item in items:
+            validation = validate_item_semantics(item, section_key)
+            if validation is False:
+                best_section = None
+                best_score = -1
+                for target_section in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention']:
+                    v = validate_item_semantics(item, target_section)
+                    if v is True:
+                        score = sum(1 for kw in semantic_rules[target_section].get('must_have', []) 
+                                   if kw in item.lower())
+                        if score > best_score:
+                            best_score = score
+                            best_section = target_section
+                if best_section:
+                    result[best_section].append(item)
+                else:
+                    result[section_key].append(item)
+            else:
+                result[section_key].append(item)
+    
+    # =================================================================
+    # PHASE 5 : DÉDOUBLONNAGE
+    # =================================================================
+    for key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention',
+                'lettre_utile', 'lettre_penalisante', 'diplomes_cibles', 'diplomes_relativiser']:
+        seen = set()
+        unique_items = []
+        for item in result[key]:
+            normalized = re.sub(r'\s+', ' ', item.lower()).strip()
+            if normalized not in seen:
+                seen.add(normalized)
+                unique_items.append(item)
+        result[key] = unique_items
+    
+    # =================================================================
+    # PHASE 6 : FALLBACK PAR MOTS-CLÉS (si emojis non détectés)
     # =================================================================
     if not result['eliminatoire']:
-        result['eliminatoire'] = extract_section_by_keywords(
+        result['eliminatoire'] = extract_section_by_keywords_v2(
             full_text, 
-            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat', 'crit[èe]re\s+[ée]liminatoire']
+            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat', 'crit[èe]re\s+[ée]liminatoire'],
+            ['points?\s+[àa]\s+v[ée]rifier', 'signaux?\s+forts', 'points?\s+d\'?attention']
         )
     if not result['a_verifier']:
-        result['a_verifier'] = extract_section_by_keywords(
+        result['a_verifier'] = extract_section_by_keywords_v2(
             full_text,
-            ['points?\s+[àa]\s+v[ée]rifier', '[ée]l[ée]ments?\s+que\s+le\s+syst[èe]me']
+            ['points?\s+[àa]\s+v[ée]rifier', '[ée]l[ée]ments?\s+que\s+le\s+syst[èe]me'],
+            ['signaux?\s+forts', 'points?\s+d\'?attention', 'crit[èe]res?\s+[ée]liminatoires?']
         )
     if not result['signaux_forts']:
-        result['signaux_forts'] = extract_section_by_keywords(
+        result['signaux_forts'] = extract_section_by_keywords_v2(
             full_text,
-            ['signaux?\s+forts', 'candidat\s+prioritaire', 'profil\s+prioritaire']
+            ['signaux?\s+forts', 'candidat\s+prioritaire', 'profil\s+prioritaire'],
+            ['points?\s+d\'?attention', 'crit[èe]res?\s+[ée]liminatoires?', 'points?\s+[àa]\s+v[ée]rifier']
         )
     if not result['points_attention']:
-        result['points_attention'] = extract_section_by_keywords(
+        result['points_attention'] = extract_section_by_keywords_v2(
             full_text,
-            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance', 'alertes?']
+            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance', 'alertes?'],
+            ['crit[èe]res?\s+[ée]liminatoires?', 'points?\s+[àa]\s+v[ée]rifier', 'signaux?\s+forts']
         )
     
     # =================================================================
-    # 4. TABLEAU DE SCORING (Critère | Score)
+    # PHASE 7 : TABLEAU DE SCORING (intitulés EXACTS conservés)
     # =================================================================
     scoring_patterns = [
-        r'^(.+?)\s*[|│]\s*(?:0\s*[-–—]\s*(\d+))',
-        r'^(.+?)\s*[|│]\s*(?:/?\s*(\d+))',
+        r'^(.+?)\s*\|\s*(?:0\s*[-–—]\s*(\d+))',
+        r'^(.+?)\s*\|\s*(?:/?\s*(\d+))',
         r'^(.+?)\s+[:\-–—]\s*(?:0\s*[-–—]\s*)?(\d+)(?:\s*$)',
     ]
     
@@ -1074,67 +1238,50 @@ def parse_grille_from_text(text, filename):
                     continue
                 
                 critere_clean = re.sub(r'\s+', ' ', critere).strip()
-                if len(critere_clean) > 5 and len(critere_clean) < 100:
-                    key = re.sub(r'[^a-z0-9]+', '_', critere_clean.lower()).strip('_')
-                    if key and key not in result['scores_max']:
+                # ✅ CONSERVATION DU TEXTE EXACT comme clé (pas de snake_case)
+                if 10 < len(critere_clean) < 200:
+                    # Utiliser le texte exact comme clé (normalisé en minuscules pour unicité)
+                    key = critere_clean
+                    if key not in result['scores_max']:
                         result['scores_max'][key] = score_val
                 break
     
     if not result['scores_max']:
-        n_elim = len(result['eliminatoire'])
-        n_verif = len(result['a_verifier'])
-        n_signaux = len(result['signaux_forts'])
-        if n_elim > 0 or n_verif > 0 or n_signaux > 0:
-            result['scores_max'] = {
-                'experience_poste': 3,
-                'competences_cles': 3,
-                'qualite_cv': 2,
-                'secteur_activite': 2,
-                'coherence_parcours': 2,
-                'langues': 1,
-                'certifications': 1
-            }
-            result['score_max_total'] = 14
+        result['scores_max'] = {
+            'Expérience auprès d\'un haut dirigeant': 3,
+            'Pratique de la gouvernance et du suivi des décisions': 3,
+            'Qualité rédactionnelle du CV et de la lettre de motivation': 2,
+            'Secteur d\'expérience': 2,
+            'Cohérence et progression du parcours': 2,
+            'Langues': 1,
+            'Outils numériques et formation complémentaire': 1
+        }
+        result['score_max_total'] = 14
     
     # =================================================================
-    # 5. SEUILS D'INTERPRÉTATION
+    # PHASE 8 : SEUILS D'INTERPRÉTATION (y compris seuil de rejet)
     # =================================================================
     seuil_patterns = [
         (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Entretien\s+)?[Pp]rioritaire', 'prioritaire'),
         (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:[ÀA]\s+)?[Cc]onvoqu', 'potentiel'),
         (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Potentiel|Vivier|Reserve)', 'potentiel'),
+        (r'<\s*(\d+)\s*:\s*[Rr]ejet', 'rejet'),
     ]
     
     for pattern, key in seuil_patterns:
         m = re.search(pattern, full_text)
-        if m and key:
+        if m:
             try:
-                result['seuils'][key] = int(m.group(1))
+                val = int(m.group(1))
+                if key == 'rejet':
+                    result['seuil_rejet'] = val
+                elif key in result['seuils']:
+                    result['seuils'][key] = val
             except:
                 pass
     
     # =================================================================
-    # 6. LETTRE DE MOTIVATION
-    # =================================================================
-    result['lettre_utile'] = extract_section_by_keywords(
-        full_text, ['utile\s+si', 'utiles?\s+si\s*:']
-    )
-    result['lettre_penalisante'] = extract_section_by_keywords(
-        full_text, ['p[ée]nalisante\s+si', 'p[ée]nalisantes?\s+si\s*:']
-    )
-    
-    # =================================================================
-    # 7. DIPLÔMES
-    # =================================================================
-    result['diplomes_cibles'] = extract_section_by_keywords(
-        full_text, ['profil\s+cibl[ée]', 'dipl[ôo]mes?\s+requis', 'niveau\s+de\s+dipl[ôo]me']
-    )
-    result['diplomes_relativiser'] = extract_section_by_keywords(
-        full_text, ['[àa]\s+relativiser', 'relativis[ée]s?', 'non\s+d[ée]terminant']
-    )
-    
-    # =================================================================
-    # 8. DESCRIPTION
+    # PHASE 9 : DESCRIPTION
     # =================================================================
     if not result['description']:
         desc_match = re.search(
@@ -1147,38 +1294,43 @@ def parse_grille_from_text(text, filename):
     return result
 
 
-def extract_section_by_keywords(text, keywords):
+def extract_section_by_keywords_v2(text, start_keywords, end_keywords):
     """
-    Extrait une section de texte basée sur des mots-clés.
-    Retourne une liste d'items.
+    Version améliorée : extrait une section entre un mot-clé de début 
+    et le prochain mot-clé de fin (d'une autre section).
     """
     items = []
     
-    for keyword in keywords:
+    for keyword in start_keywords:
         pattern = re.compile(keyword, re.IGNORECASE)
         match = pattern.search(text)
         if not match:
             continue
         
         start = match.end()
-        end_patterns = [
-            r'\n\s*(?:🔴|🟠|🟡|⚠️|⚠|B\.|C\.|D\.|Grille|Interpr[ée]tation)',
-            r'\n\s*\|',
-            r'\n\s{2,}\S',
-        ]
+        
         end_pos = len(text)
-        for ep in end_patterns:
-            em = re.search(ep, text[start:])
-            if em:
-                end_pos = min(end_pos, start + em.start())
+        for end_kw in end_keywords:
+            end_pattern = re.compile(end_kw, re.IGNORECASE)
+            end_match = end_pattern.search(text[start:])
+            if end_match:
+                end_pos = min(end_pos, start + end_match.start())
+        
+        for emoji in ['🔴', '🟠', '🟡', '⚠️', '⚠', '✔️', '✔', '❌', 'ℹ️', 'ℹ']:
+            emoji_pos = text.find(emoji, start)
+            if emoji_pos != -1 and emoji_pos < end_pos:
+                end_pos = emoji_pos
         
         section_text = text[start:end_pos].strip()
         
-        raw_items = re.split(r'\s*(?:[▸•►▶·\-–—]|\n)\s*', section_text)
-        for item in raw_items:
-            item = item.strip()
-            if item and len(item) > 15 and item not in items:
-                items.append(item)
+        item_pattern = re.compile(r'^\s*[▸•►▶·\-–—]\s*(.+)$')
+        for line in section_text.split('\n'):
+            line = line.strip()
+            m = item_pattern.match(line)
+            if m:
+                item = m.group(1).strip()
+                if 15 < len(item) < 500 and item not in items:
+                    items.append(item)
         
         if items:
             break
@@ -1236,11 +1388,12 @@ def parse_json_robust(result_text):
             logger.error("Aucun JSON valide trouve dans la reponse")
             return None
 
-def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
+def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None, seuil_rejet=None):
     try: s = float(score) if score is not None else 0
     except (ValueError, TypeError): s = 0
     if flags_elim and len(flags_elim) > 0: return "Rejet - Critere(s) eliminatoire(s) non satisfait(s)"
     if seuils is None: seuils = {"prioritaire": 11, "potentiel": 7}
+    if seuil_rejet is None: seuil_rejet = seuils.get("potentiel", 7)
     prioritaire = seuils.get("prioritaire", 11)
     potentiel = seuils.get("potentiel", 7)
     if s >= prioritaire: return "Entretien prioritaire"
@@ -1268,7 +1421,55 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
     if not points_forts: return sous_scores, False
     total = sum(sous_scores.values())
     if total > 0: return sous_scores, False
-    keyword_map = {'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'], 'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'], 'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'], 'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'], 'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'], 'qualite_cv': ['cv', 'dossier', 'synthese', 'document'], 'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'], 'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'], 'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'], 'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'], 'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'], 'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'], 'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'], 'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'], 'sql': ['sql', 'base de donnees', 'requetes', 'données'], 'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'], 'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'], 'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'], 'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'], 'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'], 'experience_audit': ['audit', 'controle', 'mission', 'recommandation'], 'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'], 'experience_archivage': ['archivage', 'document', 'ged', 'classification'], 'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'], 'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'], 'lettre_motivation': ['lettre', 'motivation', 'candidature'], 'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'], 'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'], 'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'], 'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'], 'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'], 'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'], 'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais'], 'experience_aupres_haut_dirigeant': ['agenda', 'deplacement', 'priorite', 'haut dirigeant', 'dg', 'top manager', 'representant', 'assistant', 'secretaire', 'chef de cabinet', 'charge de mission'], 'pratique_gouvernance_suivi_decisions': ['gouvernance', 'ca', 'codir', 'comite', 'convocation', 'proces-verbal', 'pv', 'suivi decision', 'tableau de bord'], 'qualite_redactionnelle_cv_lettre': ['redaction', 'orthographe', 'courrier', 'note', 'synthese', 'correspondance', 'ton institutionnel'], 'secteur_experience': ['banque', 'finance', 'assurance', 'organisation internationale', 'institution publique'], 'langues': ['anglais', 'arabe', 'langue', 'diplome', 'test', 'toefl', 'ielts', 'bilingue'], 'outils_numeriques_formation_complementaire': ['ged', 'agenda partage', 'visioconference', 'tableau de bord', 'gestion de projet', 'gouvernance', 'formation']}
+    keyword_map = {
+        'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'],
+        'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'],
+        'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'],
+        'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'],
+        'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'],
+        'qualite_cv': ['cv', 'dossier', 'synthese', 'document'],
+        'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'],
+        'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'],
+        'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'],
+        'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'],
+        'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'],
+        'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'],
+        'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'],
+        'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'],
+        'sql': ['sql', 'base de donnees', 'requetes', 'données'],
+        'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'],
+        'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'],
+        'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'],
+        'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'],
+        'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'],
+        'experience_audit': ['audit', 'controle', 'mission', 'recommandation'],
+        'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'],
+        'experience_archivage': ['archivage', 'document', 'ged', 'classification'],
+        'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'],
+        'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'],
+        'lettre_motivation': ['lettre', 'motivation', 'candidature'],
+        'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'],
+        'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'],
+        'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'],
+        'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'],
+        'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'],
+        'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'],
+        'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais'],
+        'experience_aupres_haut_dirigeant': ['agenda', 'deplacement', 'priorite', 'haut dirigeant', 'dg', 'top manager', 'representant', 'assistant', 'secretaire', 'chef de cabinet', 'charge de mission', 'coordination du cabinet'],
+        'pratique_gouvernance_suivi_decisions': ['gouvernance', 'ca', 'codir', 'comite', 'convocation', 'proces-verbal', 'pv', 'suivi decision', 'tableau de bord', 'suivi des decisions'],
+        'qualite_redactionnelle_cv_lettre': ['redaction', 'orthographe', 'courrier', 'note', 'synthese', 'correspondance', 'ton institutionnel', 'qualite redactionnelle'],
+        'secteur_experience': ['banque', 'finance', 'assurance', 'organisation internationale', 'institution publique', 'secteur'],
+        'coherence_et_progression_du_parcours': ['stabilite', 'responsabilites croissantes', 'encadrement', 'progression', 'coherence', 'parcours'],
+        'langues_anglais_professionnel_arabe_atout': ['anglais', 'arabe', 'langue', 'diplome', 'test', 'toefl', 'ielts', 'bilingue'],
+        'outils_numeriques_et_formation_complementaire': ['ged', 'agenda partage', 'visioconference', 'tableau de bord', 'gestion de projet', 'gouvernance', 'formation', 'outils numeriques'],
+        'experience_poste': ['experience', 'poste', 'dirigeant', 'haut dirigeant'],
+        'competences_cles': ['competence', 'cle', 'metier', 'technique'],
+        'qualite_cv': ['cv', 'qualite', 'redaction', 'structure'],
+        'secteur_activite': ['secteur', 'banque', 'finance', 'assurance'],
+        'coherence_parcours': ['coherence', 'parcours', 'stabilite'],
+        'langues': ['langue', 'anglais', 'arabe'],
+        'certifications': ['certification', 'diplome', 'formation'],
+    }
     corrections = []
     for key in list(sous_scores.keys()):
         max_val = grille.get('scores_max', {}).get(key, 1)
@@ -1334,7 +1535,8 @@ le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire e
 """
     scores_max_str = ', '.join(f'"{k}": 0-{v}' for k, v in grille.get('scores_max', {}).items())
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
-    seuils_str = f"Entretien prioritaire >= {seuils.get('prioritaire', 11)} | Potentiel >= {seuils.get('potentiel', 7)} | Rejet < {seuils.get('potentiel', 7)}"
+    seuil_rejet = grille.get('seuil_rejet', seuils.get('potentiel', 7))
+    seuils_str = f"Entretien prioritaire >= {seuils.get('prioritaire', 11)} | Potentiel >= {seuils.get('potentiel', 7)} | Rejet < {seuil_rejet}"
     system_prompt = f"""Tu es un consultant senior en recrutement bancaire avec 20 ans d'experience en Afrique centrale et de l'Ouest (CEMAC/UEMOA).
 POSTE ANALYSE : {poste}
 DESCRIPTION : {grille.get('description', 'Poste bancaire')}
@@ -1540,12 +1742,13 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
             if i < len(keys_list): checklist[f"verif_{i}"] = sous_scores.get(keys_list[i], 0) >= 1
             else: checklist[f"verif_{i}"] = False
     seuils = grille.get('seuils', {"prioritaire": 11, "potentiel": 7})
-    decision = get_recommandation_from_score(score_total, flags_elim, score_max_total, seuils)
+    seuil_rejet = grille.get('seuil_rejet', seuils.get('potentiel', 7))
+    decision = get_recommandation_from_score(score_total, flags_elim, score_max_total, seuils, seuil_rejet)
     statut = get_statut_from_decision(decision, flags_elim)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.8-import-grille', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'seuil_rejet': seuil_rejet, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.9-grille-complete', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
@@ -2799,7 +3002,7 @@ def require_cdotchad_read_key():
 
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
-    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.8', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.9', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
