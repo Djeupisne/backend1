@@ -15,6 +15,7 @@ try:
     load_dotenv()
 except ImportError:
     pass
+
 # =====================================================================
 # IMPORTS EXTRACTION DE TEXTE (OCR POUR PDF SCANNÉS)
 # =====================================================================
@@ -23,11 +24,13 @@ try:
     PDFPLUMBER_AVAILABLE = True
 except ImportError:
     PDFPLUMBER_AVAILABLE = False
+
 try:
     import PyPDF2
     PYPDF2_AVAILABLE = True
 except ImportError:
     PYPDF2_AVAILABLE = False
+
 try:
     import pytesseract
     from pdf2image import convert_from_bytes
@@ -36,16 +39,19 @@ try:
 except ImportError:
     OCR_AVAILABLE = False
     logger.warning("OCR non disponible.")
+
 try:
     from docx import Document
     DOCX_AVAILABLE = True
 except ImportError:
     DOCX_AVAILABLE = False
+
 try:
     import chardet
     CHARDET_AVAILABLE = True
 except ImportError:
     CHARDET_AVAILABLE = False
+
 try:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib import colors
@@ -58,6 +64,7 @@ try:
     REPORTLAB_AVAILABLE = True
 except ImportError:
     REPORTLAB_AVAILABLE = False
+
 try:
     import openpyxl
     from openpyxl import Workbook, load_workbook
@@ -69,6 +76,7 @@ try:
     OPENPYXL_AVAILABLE = True
 except ImportError:
     OPENPYXL_AVAILABLE = False
+
 try:
     from openai import OpenAI
     OPENAI_AVAILABLE = True
@@ -76,6 +84,7 @@ try:
 except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"Erreur import OpenAI: {e}")
+
 try:
     from google import genai
     from google.genai import types
@@ -84,6 +93,7 @@ try:
 except ImportError:
     GEMINI_AVAILABLE = False
     logger.warning("Google Gemini non disponible. pip install google-genai")
+
 # =====================================================================
 # CONFIGURATION & SECURITE
 # =====================================================================
@@ -100,6 +110,7 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 BREVO_API_KEY = os.getenv('BREVO_API_KEY', '')
 SMTP_FROM = os.getenv('SMTP_FROM', 'RecrutBank RH <oualoumidjeupisne@gmail.com>')
+
 logger.info(f"OPENROUTER_API_KEY: {'Presente' if OPENROUTER_API_KEY else 'Manquante'}")
 logger.info(f"OPENROUTER_REASONING: {'Active' if OPENROUTER_REASONING_ENABLED else 'Desactive'}")
 logger.info(f"DEEPSEEK_API_KEY: {'Presente' if DEEPSEEK_API_KEY else 'Manquante'}")
@@ -109,11 +120,13 @@ logger.info(f"OCR Disponible: {'Oui' if OCR_AVAILABLE else 'Non'}")
 logger.info(f"GEMINI_API_KEY: {'Presente' if GEMINI_API_KEY else 'Manquante'}")
 logger.info(f"GROQ_API_KEY: {'Presente' if GROQ_API_KEY else 'Manquante'}")
 logger.info(f"BACKEND_URL (keep-alive): {BACKEND_URL}")
+
 _client = None
 _PROVIDER = "None"
 _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
+
 # =====================================================================
 # CONFIGURATION MULTI-PROVIDER
 # =====================================================================
@@ -130,6 +143,7 @@ OPENROUTER_MODELS = [
 IA_FALLBACK_ENABLED = os.getenv("IA_FALLBACK_ENABLED", "true").lower() == "true"
 IA_MAX_RETRIES = int(os.getenv("IA_MAX_RETRIES", "5"))
 IA_MODEL_TIMEOUT = int(os.getenv("IA_MODEL_TIMEOUT", "180"))
+
 def initialize_ia_clients():
     global _client, _PROVIDER, _MODEL, IA_ANALYSE_ACTIVE, ACTIVE_MODELS
     ACTIVE_MODELS = []
@@ -202,7 +216,9 @@ def initialize_ia_clients():
     else:
         IA_ANALYSE_ACTIVE = False
         logger.warning("AUCUN MODELE DISPONIBLE")
+
 initialize_ia_clients()
+
 # =====================================================================
 # KEEP-ALIVE INTERNE
 # =====================================================================
@@ -220,17 +236,29 @@ def _keep_alive_loop():
         except Exception as e:
             logger.debug(f"Keep-alive échec: {e}")
         time.sleep(30)
+
 threading.Thread(target=_keep_alive_loop, daemon=True).start()
+
 _ia_semaphore = threading.Semaphore(int(os.getenv("IA_MAX_CONCURRENCY", "1")))
+
 DOWNLOAD_MAX_RETRIES = int(os.getenv("DOWNLOAD_MAX_RETRIES", "3"))
 DOWNLOAD_BASE_DELAY = float(os.getenv("DOWNLOAD_BASE_DELAY", "0.5"))
 DOWNLOAD_MAX_DELAY = int(os.getenv("DOWNLOAD_MAX_DELAY", "10"))
 DOWNLOAD_MAX_CONCURRENT = int(os.getenv("DOWNLOAD_MAX_CONCURRENT", "3"))
 _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
+
 app = Flask(__name__)
+
+# =====================================================================
+# CORS - Ajoute le domaine de CDOTCHAD si besoin
+# =====================================================================
 ALLOWED_ORIGINS = [
-    "https://recrutment.onrender.com", "https://backend1-1-lwnw.onrender.com",
-    "https://backend1-fiq5.onrender.com", "http://localhost:5000", "http://localhost:3000"
+    "https://recrutment.onrender.com",
+    "https://backend1-1-lwnw.onrender.com",
+    "https://backend1-fiq5.onrender.com",
+    "http://localhost:5000",
+    "http://localhost:3000",
+    # "https://cdotchad.com",  # ← Décommente et ajoute le domaine exact de CDOTCHAD
 ]
 CORS(app, resources={
     r"/api/*": {
@@ -241,6 +269,7 @@ CORS(app, resources={
         "max_age": 600
     }
 })
+
 @app.after_request
 def after_request(response):
     response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,X-API-KEY')
@@ -249,34 +278,61 @@ def after_request(response):
     if request.method == 'OPTIONS':
         response.status_code = 204
     return response
+
 @app.route('/', methods=['GET', 'HEAD'])
 def health_check():
     active_models = [{"name": m["name"], "model": m["model"], "provider": m["provider"], "supports_reasoning": m.get("supports_reasoning", False)} for m in ACTIVE_MODELS]
     return jsonify({
-        'status': 'ok', 'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
+        'status': 'ok',
+        'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
         'version': 'v15.7-charts-robust',
-        'features': {'ia_available': IA_ANALYSE_ACTIVE, 'ia_models': active_models, 'active_models_count': len(ACTIVE_MODELS), 'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe', 'keep_alive': True, 'resume_interrupted': True, 'score_consistency_enforced': True, 'scoring_max': 14, 'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'zip_memory_safe': True, 'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET, 'zip_multipart': True, 'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024), 'zip_watchdog': True, 'zip_debug_route': True, 'failfast_rate_limit': True, 'version': 'v15.7-charts-robust'}
+        'features': {
+            'ia_available': IA_ANALYSE_ACTIVE,
+            'ia_models': active_models,
+            'active_models_count': len(ACTIVE_MODELS),
+            'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe',
+            'keep_alive': True,
+            'resume_interrupted': True,
+            'score_consistency_enforced': True,
+            'scoring_max': 14,
+            'postes_actifs': POSTES_ACTIFS,
+            'postes_clotures': POSTES_CLOTURES,
+            'zip_memory_safe': True,
+            'zip_dedicated_bucket': SUPABASE_ZIP_BUCKET,
+            'zip_multipart': True,
+            'zip_chunk_mb': ZIP_CHUNK_BYTES // (1024*1024),
+            'zip_watchdog': True,
+            'zip_debug_route': True,
+            'failfast_rate_limit': True,
+            'version': 'v15.7-charts-robust'
+        }
     }), 200
+
 app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "gestion-candidatures-secret-2024")
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=8)
 app.config['JWT_TOKEN_LOCATION'] = ['headers', 'query_string']
 app.config['JWT_QUERY_STRING_NAME'] = 'token'
 jwt = JWTManager(app)
+
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "candidatures")
 SUPABASE_ZIP_BUCKET = os.getenv("SUPABASE_ZIP_BUCKET", "zip-exports")
 ZIP_CHUNK_BYTES = int(os.getenv("ZIP_CHUNK_MB", "40")) * 1024 * 1024
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
+
 app.config['SMTP_HOST'] = os.getenv('SMTP_HOST', 'smtp.gmail.com')
 app.config['SMTP_PORT'] = int(os.getenv('SMTP_PORT', 587))
 app.config['SMTP_USER'] = os.getenv('SMTP_USER', '')
 app.config['SMTP_PASSWORD'] = os.getenv('SMTP_PASSWORD', '')
 app.config['SMTP_USE_TLS'] = os.getenv('SMTP_USE_TLS', 'true').lower() == 'true'
+
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'txt'}
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
 # =====================================================================
 # UPLOAD SUPABASE AVEC DETECTION MIME
 # =====================================================================
@@ -299,6 +355,7 @@ def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     except Exception as e:
         logger.error(f"Upload error: {e}")
         return None
+
 def _ensure_zip_bucket():
     if not supabase: return False
     try:
@@ -315,6 +372,7 @@ def _ensure_zip_bucket():
     except Exception as e:
         logger.warning(f"Creez le bucket '{SUPABASE_ZIP_BUCKET}' dans le dashboard Supabase ({e})")
         return False
+
 def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BASE_DELAY, max_delay=DOWNLOAD_MAX_DELAY):
     def decorator(func):
         def wrapper(*args, **kwargs):
@@ -338,6 +396,7 @@ def retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES, base_delay=DOWNLOAD_BAS
             raise last_exception
         return wrapper
     return decorator
+
 @retry_with_backoff(max_retries=DOWNLOAD_MAX_RETRIES)
 def download_file_from_supabase_robust(blob_name):
     if not supabase:
@@ -348,6 +407,7 @@ def download_file_from_supabase_robust(blob_name):
         except Exception as e:
             logger.error(f"Erreur telechargement {blob_name}: {e}")
             raise
+
 def download_file_from_supabase(blob_name):
     if not supabase:
         return None
@@ -359,6 +419,7 @@ def download_file_from_supabase(blob_name):
             return download_file_from_supabase_robust(blob_name)
         logger.error(f"Download error: {e}")
         return None
+
 def get_signed_url(blob_name, expiration_minutes=60):
     if not supabase:
         return None
@@ -370,6 +431,7 @@ def get_signed_url(blob_name, expiration_minutes=60):
     except Exception as e:
         logger.error(f"Signed URL error: {e}")
         return None
+
 def send_email(to_email, subject, body):
     import requests
     import re as _re
@@ -387,20 +449,25 @@ def send_email(to_email, subject, body):
         return response.status_code == 201
     except Exception:
         return False
+
 def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode()).hexdigest()
+
 def normalize_spaces(text):
     if not text: return ""
     return re.sub(r'\s+', ' ', text).strip()
+
 def normalize_unicode(text):
     if not text: return ""
     text = unicodedata.normalize('NFC', text)
     text = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', text)
     text = re.sub(r'[\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000]', ' ', text)
     return text.strip()
+
 MAX_PDF_PAGES = 10
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024
 MAX_TEXT_SIZE = 15000
+
 # =====================================================================
 # EXTRACTION DE TEXTE MEMOIRE-SAFE
 # =====================================================================
@@ -492,6 +559,7 @@ def extract_text_from_pdf_robust(file_bytes, filename):
         except Exception as e:
             logger.warning(f"PyPDF2 erreur: {e}")
     return text.strip() if text.strip() else ""
+
 def extract_text_from_docx_robust(file_bytes):
     if not DOCX_AVAILABLE: return ""
     try:
@@ -509,30 +577,31 @@ def extract_text_from_docx_robust(file_bytes):
         if len(result) > 50: return normalize_unicode(result)
     except Exception as e:
         logger.warning(f"DOCX extraction avec python-docx echouee: {e}")
-    try:
-        import struct
-        text = ""
-        for i in range(0, len(file_bytes), 2):
-            if i + 1 < len(file_bytes):
+        try:
+            import struct
+            text = ""
+            for i in range(0, len(file_bytes), 2):
+                if i + 1 < len(file_bytes):
+                    try:
+                        char = struct.unpack('<H', file_bytes[i:i+2])[0]
+                        if 32 <= char <= 126 or char in [10, 13]: text += chr(char)
+                        else: text += ' '
+                    except: text += ' '
+            text = re.sub(r'\s+', ' ', text).strip()
+            if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
+        except: pass
+        try:
+            for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
                 try:
-                    char = struct.unpack('<H', file_bytes[i:i+2])[0]
-                    if 32 <= char <= 126 or char in [10, 13]: text += chr(char)
-                    else: text += ' '
-                except: text += ' '
-        text = re.sub(r'\s+', ' ', text).strip()
-        if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
-    except: pass
-    try:
-        for encoding in ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']:
-            try:
-                text = file_bytes.decode(encoding, errors='ignore')
-                text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
-                text = re.sub(r'\s+', ' ', text).strip()
-                if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
-            except: continue
-    except Exception as e:
-        logger.warning(f"Extraction brute echouee: {e}")
+                    text = file_bytes.decode(encoding, errors='ignore')
+                    text = re.sub(r'[^\w\s\.\,\:\;\-\?\!\@\#\%\&\*\(\)\-\+\=\/\'\"]', ' ', text)
+                    text = re.sub(r'\s+', ' ', text).strip()
+                    if len(text) > 50: return normalize_unicode(text[:MAX_TEXT_SIZE])
+                except: continue
+        except Exception as e:
+            logger.warning(f"Extraction brute echouee: {e}")
     return ""
+
 def extract_text_from_txt(file_bytes):
     if CHARDET_AVAILABLE:
         try:
@@ -549,6 +618,7 @@ def extract_text_from_txt(file_bytes):
             return normalize_unicode(normalize_spaces(text))
         except (UnicodeDecodeError, UnicodeError): continue
     return ""
+
 def extract_text_robust_from_bytes(file_bytes, filename):
     if not file_bytes: return ""
     ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
@@ -556,6 +626,7 @@ def extract_text_robust_from_bytes(file_bytes, filename):
     if ext in ('doc', 'docx'): return extract_text_from_docx_robust(file_bytes).strip()
     if ext == 'txt': return extract_text_from_txt(file_bytes).strip()
     return ""
+
 def init_recruteur():
     try:
         if supabase:
@@ -564,7 +635,9 @@ def init_recruteur():
                 supabase.table('recruteurs').insert({"email": "sougnabeoualoumibank@gmail.com", "password": hash_pwd("AdminLaurent123"), "nom": "Responsable RH"}).execute()
     except Exception as e:
         logger.warning(f"Erreur initialisation recruteur : {e}")
+
 init_recruteur()
+
 # =====================================================================
 # LISTE DES POSTES (FILET DE SECURITE)
 # =====================================================================
@@ -579,6 +652,7 @@ POSTES = [
 ]
 POSTES_ACTIFS = ["Chef de Division MRC (Multinationale et Regionale Corporate)", "Chargé de Trade Finance"]
 POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
+
 # =====================================================================
 # GRILLES D'EVALUATION
 # =====================================================================
@@ -638,6 +712,7 @@ GRILLE["Chef service risques de marche"] = {"eliminatoire": ["Aucune experience 
 GRILLE["Chef service reporting reglementaire"] = {"eliminatoire": ["Aucune experience en reporting reglementaire bancaire", "Niveau de diplome inferieur a Bac +4", "Moins de 5 ans d'experience dans le secteur bancaire", "Aucune experience en management"], "a_verifier": ["A supervise la production de reportings reglementaires", "A assure la conformite aux normes COBAC/BEAC", "A produit des rapports pour les autorites de tutelle", "A une connaissance des normes prudentielles", "A encadre une equipe"], "signaux_forts": ["Connaissance approfondie de la reglementation COBAC", "Experience en banque", "Certification en conformite bancaire", "Management d'equipe reporting", "Maitrise des outils de reporting"], "points_attention": ["Profil sans experience en reporting reglementaire", "Experience uniquement en reporting interne", "CV sans mention des normes et reglementations"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_reporting": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef service reporting reglementaire - Supervision du reporting reglementaire"}
 GRILLE["Chef de Section Compensation"] = {"eliminatoire": ["Aucune experience en compensation ou operations bancaires", "Niveau de diplome inferieur a Bac +3", "Aucune experience en management"], "a_verifier": ["A supervise les activites de compensation", "A assure la reconciliation des operations", "A travaille avec un Core Banking", "A une connaissance des procedures bancaires", "A encadre une equipe"], "signaux_forts": ["Experience en banque", "Connaissance des systemes de compensation", "Management d'equipe operations", "Maitrise des outils bancaires"], "points_attention": ["Profil sans experience en management", "Experience uniquement en back-office sans supervision", "CV sans mention des systemes utilises"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_operations": 3, "management": 3, "risque_credit": 0, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 10, "description": "Chef de Section Compensation - Supervision des activites de compensation"}
 GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
+
 # =====================================================================
 # GESTION DYNAMIQUE DES POSTES (is_actif par defaut = True)
 # =====================================================================
@@ -682,7 +757,9 @@ def sync_postes_to_memory():
         POSTES_CLOTURES = [p for p in POSTES if p not in POSTES_ACTIFS]
         GRILLE = default_grille
         return False
+
 sync_postes_to_memory()
+
 # =====================================================================
 # REPRENDRE LES ANALYSES INTERROMPUES
 # =====================================================================
@@ -727,9 +804,12 @@ def resume_interrupted_analyses():
         logger.info(f"{len(to_resume)} analyse(s) relancée(s) en arrière-plan")
     except Exception as e:
         logger.error(f"Erreur resume_interrupted_analyses: {e}")
-    threading.Timer(15, resume_interrupted_analyses).start()
+
+threading.Timer(15, resume_interrupted_analyses).start()
+
 def is_poste_actif(poste):
     return poste in POSTES_ACTIFS
+
 # =====================================================================
 # ROUTES ADMIN
 # =====================================================================
@@ -747,6 +827,7 @@ def get_all_postes_config():
     except Exception as e:
         logger.error(f"Erreur get_all_postes_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/admin/postes', methods=['POST', 'PUT'])
 @jwt_required()
 def save_poste_config():
@@ -755,16 +836,19 @@ def save_poste_config():
     if not data: return jsonify({'error': 'Données JSON manquantes'}), 400
     poste_name = data.get('poste', '').strip()
     if not poste_name: return jsonify({'error': 'Nom du poste requis'}), 400
+
     def safe_list(val):
         if isinstance(val, list): return [str(v).strip() for v in val if str(v).strip()]
         if isinstance(val, str): return [v.strip() for v in val.split('\n') if v.strip()]
         return []
+
     def safe_dict(val, default=None):
         if isinstance(val, dict): return val
         if isinstance(val, str):
             try: return json.loads(val)
             except: pass
         return default if default is not None else {}
+
     payload = {'poste': poste_name, 'description': data.get('description', '').strip(), 'is_actif': bool(data.get('is_actif', True)), 'eliminatoire': safe_list(data.get('eliminatoire', [])), 'a_verifier': safe_list(data.get('a_verifier', [])), 'signaux_forts': safe_list(data.get('signaux_forts', [])), 'points_attention': safe_list(data.get('points_attention', [])), 'scores_max': safe_dict(data.get('scores_max'), {}), 'regles_metier': safe_list(data.get('regles_metier', [])), 'seuils': safe_dict(data.get('seuils'), {"prioritaire": 11, "potentiel": 7}), 'score_max_total': int(data.get('score_max_total', 14))}
     try:
         supabase.table('postes_config').upsert(payload).execute()
@@ -774,21 +858,42 @@ def save_poste_config():
     except Exception as e:
         logger.error(f"Erreur save_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
+# =====================================================================
+# ✅ MODIFICATION : SUPPRESSION AVEC OPTION FORCE
+# =====================================================================
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
 def delete_poste_config(poste_name):
     if not supabase: return jsonify({'error': 'Supabase non configuré'}), 500
+    force = request.args.get('force', 'false').lower() == 'true'
     try:
-        response = supabase.table('candidats').select('token').eq('poste', poste_name).limit(1).execute()
-        if response.data and len(response.data) > 0:
-            return jsonify({'error': f'Impossible de supprimer : {len(response.data)} candidature(s) existent pour ce poste. Clôturez-le plutôt.'}), 400
+        response = supabase.table('candidats').select('token').eq('poste', poste_name).execute()
+        cand_count = len(response.data) if response.data else 0
+
+        if cand_count > 0 and not force:
+            return jsonify({
+                'error': f'Impossible de supprimer : {cand_count} candidature(s) existent pour ce poste. Clôturez-le plutôt, ou forcez la suppression avec ?force=true.',
+                'has_candidatures': True,
+                'candidature_count': cand_count
+            }), 400
+
+        if force and cand_count > 0:
+            supabase.table('candidats').delete().eq('poste', poste_name).execute()
+            logger.info(f"⚠️ {cand_count} candidature(s) supprimée(s) avec le poste {poste_name}")
+
         supabase.table('postes_config').delete().eq('poste', poste_name).execute()
         sync_postes_to_memory()
-        logger.info(f"Poste supprimé: {poste_name}")
-        return jsonify({'message': 'Poste supprimé avec succès'}), 200
+        logger.info(f"Poste supprimé: {poste_name} (force={force})")
+        return jsonify({
+            'message': 'Poste supprimé avec succès',
+            'force': force,
+            'candidatures_deleted': cand_count if force else 0
+        }), 200
     except Exception as e:
         logger.error(f"Erreur delete_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
 # =====================================================================
 # FONCTIONS UTILITAIRES ANALYSE
 # =====================================================================
@@ -825,20 +930,21 @@ def parse_json_robust(result_text):
                 return analyse
         except json.JSONDecodeError as e2:
             logger.warning(f"Erreur parsing JSON apres nettoyage: {e2}")
-        json_patterns = [r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?', r'(\{[\s\S]*\})', r'(\[[\s\S]*\])']
-        for pattern in json_patterns:
-            matches = re_json.findall(pattern, cleaned_text)
-            if matches:
-                for match in matches:
-                    try:
-                        parsed = json.loads(match.strip())
-                        if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict): parsed = parsed[0]
-                        if isinstance(parsed, dict):
-                            logger.info("JSON extrait avec regex")
-                            return parsed
-                    except json.JSONDecodeError: continue
-        logger.error("Aucun JSON valide trouve dans la reponse")
-        return None
+            json_patterns = [r'(?:```json\s*)?(\{[\s\S]*?\})(?:\s*```)?', r'(\{[\s\S]*\})', r'(\[[\s\S]*\])']
+            for pattern in json_patterns:
+                matches = re_json.findall(pattern, cleaned_text)
+                if matches:
+                    for match in matches:
+                        try:
+                            parsed = json.loads(match.strip())
+                            if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict): parsed = parsed[0]
+                            if isinstance(parsed, dict):
+                                logger.info("JSON extrait avec regex")
+                                return parsed
+                        except json.JSONDecodeError: continue
+            logger.error("Aucun JSON valide trouve dans la reponse")
+            return None
+
 def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=None):
     try: s = float(score) if score is not None else 0
     except (ValueError, TypeError): s = 0
@@ -849,18 +955,21 @@ def get_recommandation_from_score(score, flags_elim=None, score_max=14, seuils=N
     if s >= prioritaire: return "Entretien prioritaire"
     elif s >= potentiel: return "Potentiel a evaluer en entretien"
     else: return "Rejet"
+
 def get_statut_from_decision(decision, flags_elim=None):
     if flags_elim and len(flags_elim) > 0: return "rejete"
     if not decision: return "en_attente"
     if "Entretien prioritaire" in decision or "Shortlist" in decision: return "retenu"
     elif "Potentiel" in decision or "considerer" in decision or "Faible" in decision: return "entretien"
     else: return "rejete"
+
 def sort_candidats(candidats):
     statut_order = {'retenu': 0, 'entretien': 1, 'en_attente': 2, 'rejete': 3}
     def get_score(candidat):
         try: return float(candidat.get('score', 0))
         except (ValueError, TypeError): return 0.0
     return sorted(candidats, key=lambda x: (statut_order.get(x.get('statut', 'en_attente'), 99), -get_score(x)))
+
 # =====================================================================
 # FONCTION DE COHERENCE DES SCORES
 # =====================================================================
@@ -890,6 +999,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         logger.warning(f"COHERENCE FORCEE pour {poste}: {', '.join(corrections)}")
         return sous_scores, True
     return sous_scores, False
+
 def build_ia_prompt(poste, cv_text, lettre_text, attestation_texts_list):
     grille = GRILLE.get(poste, {})
     if not grille: return None, None
@@ -924,7 +1034,7 @@ REGLE DE COHERENCE OBLIGATOIRE (NE JAMAIS VIOLER) :
 1. Les SOUS-SCORES doivent être évalués INDEPENDAMMENT des critères éliminatoires.
 2. Un critère éliminatoire non satisfait NE DOIT JAMAIS forcer les sous-scores à 0.
 3. Si tu détectes un point fort (ex: "management d'équipe", "anglais certifié", "parcours international"),
-   le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
+le sous-score CORRESPONDANT DOIT être > 0, MÊME si un critère éliminatoire est non satisfait.
 4. Exemple CORRECT : "Directeur par intérim" + "trilingue" : management=2, anglais=2, MÊME SI "aucune expérience bancaire".
 5. Exemple INCORRECT (INTERDIT) : points forts détectés mais TOUS les sous-scores = 0.
 6. Les sous-scores reflètent ce que le candidat A, pas ce qu'il n'a pas.
@@ -965,21 +1075,21 @@ REGLES METIER SPECIFIQUES :
 {chr(10).join(f"- {r}" for r in grille.get('regles_metier', []))}
 FORMAT DE SORTIE : UNIQUEMENT du JSON valide.
 {{
-  "flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
-  "points_forts": ["liste des points forts avec justifications"],
-  "points_vigilance": ["liste des points de vigilance avec justifications"],
-  "sous_scores": {{
-    {scores_max_str}
-  }},
-  "synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
-  "checklist": {{
-    "elim_0": true/false, "elim_1": true/false, "elim_2": true/false, "elim_3": true/false, "elim_4": true/false, "elim_5": true/false, "elim_6": true/false,
-    "verif_0": true/false, "verif_1": true/false, "verif_2": true/false, "verif_3": true/false, "verif_4": true/false, "verif_5": true/false, "verif_6": true/false
-  }},
-  "profils_detectes": {{"chef_agence": false, "gestionnaire_portefeuille": false, "local_corporate": false, "mrc_corporate": false, "cross_selling": false}},
-  "banking_years": 0,
-  "diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
-  "anglais_niveau": "aucun/notions/professionnel/bilingue"
+"flags_eliminatoires": ["liste des criteres eliminatoires non satisfaits"],
+"points_forts": ["liste des points forts avec justifications"],
+"points_vigilance": ["liste des points de vigilance avec justifications"],
+"sous_scores": {{
+{scores_max_str}
+}},
+"synthese_recruteur": "synthese professionnelle pour le recruteur (max 200 mots)",
+"checklist": {{
+"elim_0": true/false, "elim_1": true/false, "elim_2": true/false, "elim_3": true/false, "elim_4": true/false, "elim_5": true/false, "elim_6": true/false,
+"verif_0": true/false, "verif_1": true/false, "verif_2": true/false, "verif_3": true/false, "verif_4": true/false, "verif_5": true/false, "verif_6": true/false
+}},
+"profils_detectes": {{"chef_agence": false, "gestionnaire_portefeuille": false, "local_corporate": false, "mrc_corporate": false, "cross_selling": false}},
+"banking_years": 0,
+"diplome_niveau": "Bac+3/Bac+4/Bac+5/Doctorat/Autre",
+"anglais_niveau": "aucun/notions/professionnel/bilingue"
 }}
 IMPORTANT : La somme des sous_scores donne le score total. Les flags_eliminatoires doivent etre remplis si des criteres eliminatoires ne sont pas satisfaits. Sois precis et professionnel."""
     user_message = f"""=== DOCUMENTS A ANALYSER ===
@@ -1001,6 +1111,7 @@ RAPPEL COHERENCE : Si tu détectes des points forts (management, anglais, intern
 les sous-scores correspondants DOIVENT être > 0, MÊME si un critère éliminatoire est non satisfait.
 Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés."""
     return system_prompt, user_message
+
 # =====================================================================
 # FONCTION ANALYSE MULTI-PROVIDER AVEC FAIL-FAST SUR RATE LIMITS
 # =====================================================================
@@ -1068,6 +1179,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
             else:
                 return None
     return None
+
 def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste):
     if not IA_ANALYSE_ACTIVE or not ACTIVE_MODELS:
         logger.error("Aucun modele disponible")
@@ -1144,6 +1256,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
     result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.7-charts-robust', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
+
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
     try:
         if not force and not is_poste_actif(poste):
@@ -1158,7 +1271,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             cv_bytes = download_file_from_supabase_robust(cv_filename)
             if cv_bytes:
                 cv_text = extract_text_robust_from_bytes(cv_bytes, cv_filename)
-            if len(cv_text) > MAX_TEXT_SIZE: cv_text = cv_text[:MAX_TEXT_SIZE]
+                if len(cv_text) > MAX_TEXT_SIZE: cv_text = cv_text[:MAX_TEXT_SIZE]
             logger.info(f"CV extrait pour {token}: {len(cv_text)} caracteres")
         if not cv_text or len(cv_text.strip()) < 30:
             logger.warning(f"CV manquant ou vide pour {token}")
@@ -1169,7 +1282,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             lm_bytes = download_file_from_supabase_robust(lettre_filename)
             if lm_bytes:
                 lm_text = extract_text_robust_from_bytes(lm_bytes, lettre_filename)
-            if len(lm_text) > MAX_TEXT_SIZE: lm_text = lm_text[:MAX_TEXT_SIZE]
+                if len(lm_text) > MAX_TEXT_SIZE: lm_text = lm_text[:MAX_TEXT_SIZE]
             logger.info(f"Lettre extraite pour {token}: {len(lm_text)} caracteres")
         att_texts = []
         for fn in (attestation_filenames or []):
@@ -1209,29 +1322,20 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
         if supabase:
             update_data = {"score": str(score), "decision": decision, "statut": statut, "analyse_status": "completed", "analyse_auto_date": datetime.datetime.now().isoformat(), "flags_eliminatoires": json.dumps(flags_elim, ensure_ascii=False), "score_breakdown": json.dumps(score_breakdown, ensure_ascii=False), "analyse_details": json.dumps(analyse_details, ensure_ascii=False), "checklist": json.dumps(checklist, ensure_ascii=False)}
             supabase.table('candidats').update(update_data).eq('token', token).execute()
-        model_used = analyse_details.get('model_used', 'Inconnu')
-        coherence_flag = " [COHERENCE FORCEE]" if score_breakdown.get('coherence_applied') else ""
-        logger.info(f"[{decision}] Score {token}: {score}/{score_max} : statut: {statut} (modele: {model_used}, flags: {len(flags_elim)}){coherence_flag}")
+            model_used = analyse_details.get('model_used', 'Inconnu')
+            coherence_flag = " [COHERENCE FORCEE]" if score_breakdown.get('coherence_applied') else ""
+            logger.info(f"[{decision}] Score {token}: {score}/{score_max} : statut: {statut} (modele: {model_used}, flags: {len(flags_elim)}){coherence_flag}")
     except Exception as e:
         traceback.print_exc()
         logger.error(f"Erreur analyse {token}: {str(e)}")
         if supabase:
             try: supabase.table('candidats').update({"analyse_status": "error", "analyse_error": str(e)}).eq('token', token).execute()
             except: pass
+
 # =====================================================================
 # GENERATION DE RAPPORTS (Excel, CSV, PDF, Word) - GRAPHIQUES ROBUSTES
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
-    """
-    Rapport Excel avec 3 graphiques SANS CHEVAUCHEMENT et SANS ERREUR DE REPARATION.
-    Regles critiques :
-    - Pas de DataPoint custom avec solidFill (casse le XML)
-    - Pas de legend=None apres add_chart (doit etre avant)
-    - Reference avec titles_from_data=True et en-tete inclus
-    - Pie chart : exclut la ligne TOTAL
-    - Labels : showPercent uniquement (evite "Série1; Nom; valeur")
-    - Positions fixes : G3, G22, G42 avec marges suffisantes
-    """
     if not OPENPYXL_AVAILABLE:
         return None
     try:
@@ -1247,7 +1351,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         danger_red = "EF4444"
         dark_gray = "1E293B"
         light_gray = "F8FAFC"
-        # ===== HEADER =====
         ws_exec.merge_cells('A1:H1')
         ws_exec['A1'].value = "RAPPORT DE RECRUTEMENT - TABLEAU DE BORD EXECUTIF"
         ws_exec['A1'].font = Font(bold=True, size=18, color="FFFFFF", name="Calibri")
@@ -1260,7 +1363,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_exec['A2'].fill = PatternFill(start_color=accent_blue, end_color=accent_blue, fill_type="solid")
         ws_exec['A2'].alignment = Alignment(horizontal="center", vertical="center")
         ws_exec.row_dimensions[2].height = 28
-        # ===== KPI =====
         total = len(sorted_candidats)
         retenus = sum(1 for c in sorted_candidats if c.get('statut') == 'retenu')
         entretien = sum(1 for c in sorted_candidats if c.get('statut') == 'entretien')
@@ -1302,7 +1404,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             row += 1
         for col, w in [('A', 28), ('B', 15), ('C', 15), ('D', 15), ('E', 15)]:
             ws_exec.column_dimensions[col].width = w
-        # ===== ONGLET LISTE CANDIDATS =====
         ws = wb.create_sheet("Liste Candidats")
         ws.sheet_view.showGridLines = False
         headers = ["Rang", "N° Dossier", "Candidat", "Email", "Telephone", "Poste", "Statut", "Score", "Decision", "Synthese", "Points Forts", "Points Vigilance"]
@@ -1323,19 +1424,13 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             synthese = analyse_details.get('synthese_recruteur', '') or c.get('synthese', '')
             statut = c.get('statut', 'en_attente')
             statut_visual = "En attente"
-            if statut == "retenu":
-                statut_visual = "Retenu"
-            elif statut == "entretien":
-                statut_visual = "Entretien"
-            elif statut == "rejete":
-                statut_visual = "Rejete"
-            try:
-                score = float(c.get('score', 0))
-            except:
-                score = 0.0
+            if statut == "retenu": statut_visual = "Retenu"
+            elif statut == "entretien": statut_visual = "Entretien"
+            elif statut == "rejete": statut_visual = "Rejete"
+            try: score = float(c.get('score', 0))
+            except: score = 0.0
             def format_liste(items, max_items=4):
-                if not items:
-                    return "-"
+                if not items: return "-"
                 return "\n".join(f"- {str(i)[:120]}" for i in items[:max_items])
             synthese_clean = synthese[:400] if len(synthese) > 400 else synthese
             pf_clean = format_liste(points_forts)
@@ -1359,25 +1454,17 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
                         cell.fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
                         cell.font = Font(color=accent_blue, bold=True, name="Calibri")
                 if col_idx == 8:
-                    if score >= 11:
-                        cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
-                    elif score >= 7:
-                        cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
-                    else:
-                        cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
+                    if score >= 11: cell.font = Font(color=success_green, bold=True, size=12, name="Calibri")
+                    elif score >= 7: cell.font = Font(color=warning_orange, bold=True, size=12, name="Calibri")
+                    else: cell.font = Font(color=danger_red, bold=True, size=12, name="Calibri")
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-                if col_idx in [1, 2]:
-                    cell.alignment = Alignment(horizontal="center", vertical="top")
-                if col_idx in [10, 11, 12]:
-                    cell.alignment = Alignment(vertical="top", wrap_text=True)
+                if col_idx in [1, 2]: cell.alignment = Alignment(horizontal="center", vertical="top")
+                if col_idx in [10, 11, 12]: cell.alignment = Alignment(vertical="top", wrap_text=True)
             max_lines = max(len(synthese_clean) // 80 + 1, len(pf_clean) // 50 + 1, len(pv_clean) // 50 + 1, 2)
             ws.row_dimensions[row_idx].height = min(max(max_lines * 15, 45), 300)
             row_idx += 1
         ws.auto_filter.ref = f"A1:L{row_idx - 1}"
         ws.freeze_panes = "A2"
-        # =========================================================================
-        # ONGLET STATISTIQUES - 3 GRAPHIQUES SANS CHEVAUCHEMENT
-        # =========================================================================
         ws_stats = wb.create_sheet("Statistiques")
         ws_stats.sheet_view.showGridLines = False
         ws_stats.merge_cells('A1:D1')
@@ -1385,14 +1472,10 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_stats['A1'].font = Font(bold=True, size=16, color=primary_blue, name="Calibri")
         ws_stats['A1'].alignment = Alignment(horizontal="center", vertical="center")
         ws_stats.row_dimensions[1].height = 35
-        # =================================================================
-        # SECTION 1 : REPARTITION PAR STATUT (lignes 3-10) + PIE CHART en G3
-        # =================================================================
         r = 3
         ws_stats[f'A{r}'].value = "REPARTITION PAR STATUT"
         ws_stats[f'A{r}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
         r += 1
-        # En-tete tableau
         ws_stats[f'A{r}'].value = "Statut"
         ws_stats[f'B{r}'].value = "Nombre"
         ws_stats[f'C{r}'].value = "Pourcentage"
@@ -1401,11 +1484,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'{col}{r}'].fill = PatternFill(start_color=primary_blue, end_color=primary_blue, fill_type="solid")
         header_stats_row = r
         r += 1
-        # Donnees (SANS TOTAL pour le pie chart)
-        stats_rows = [("Retenus", retenus, f"{taux_retenu:.1f}%"),
-                      ("En Entretien", entretien, f"{taux_entretien:.1f}%"),
-                      ("Rejetes", rejetes, f"{taux_rejet:.1f}%"),
-                      ("En Attente", en_attente, f"{taux_attente:.1f}%")]
+        stats_rows = [("Retenus", retenus, f"{taux_retenu:.1f}%"), ("En Entretien", entretien, f"{taux_entretien:.1f}%"), ("Rejetes", rejetes, f"{taux_rejet:.1f}%"), ("En Attente", en_attente, f"{taux_attente:.1f}%")]
         data_stats_start = r
         for label, val, pct in stats_rows:
             ws_stats[f'A{r}'].value = label
@@ -1416,38 +1495,29 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'C{r}'].alignment = Alignment(horizontal="center")
             r += 1
         data_stats_end = r - 1
-        # Ligne TOTAL (exclue du pie chart)
         ws_stats[f'A{r}'].value = "TOTAL"
         ws_stats[f'B{r}'].value = total
         ws_stats[f'C{r}'].value = "100%"
         for col in ['A', 'B', 'C']:
             ws_stats[f'{col}{r}'].font = Font(bold=True, color=primary_blue, name="Calibri")
             ws_stats[f'{col}{r}'].fill = PatternFill(start_color=light_gray, end_color=light_gray, fill_type="solid")
-        # PIE CHART - Position G3 (colonne 7, ligne 3)
         pie = PieChart()
         pie.title = "Repartition des candidatures par statut"
         pie.style = 10
         pie.width = 14
         pie.height = 10
-        # Reference : colonne B (valeurs), avec titre en header_stats_row
         pie_values = Reference(ws_stats, min_col=2, min_row=header_stats_row, max_row=data_stats_end)
         pie_cats = Reference(ws_stats, min_col=1, min_row=data_stats_start, max_row=data_stats_end)
         pie.add_data(pie_values, titles_from_data=True)
         pie.set_categories(pie_cats)
-        # Labels : uniquement le pourcentage (evite "Nombre; Retenus; 3%")
         pie.dataLabels = DataLabelList()
         pie.dataLabels.showPercent = True
         pie.dataLabels.showVal = False
         pie.dataLabels.showCatName = False
         pie.dataLabels.showSerName = False
         pie.dataLabels.showLegendKey = False
-        # Pas de légende (les catégories sont dans le tableau à gauche)
         pie.legend = None
-        # Placement : cellule G3
         ws_stats.add_chart(pie, "G3")
-        # =================================================================
-        # SECTION 2 : REPARTITION PAR POSTE (lignes 22-...) + BAR CHART en G22
-        # =================================================================
         r_poste_title = 22
         ws_stats[f'A{r_poste_title}'].value = "REPARTITION PAR POSTE"
         ws_stats[f'A{r_poste_title}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
@@ -1475,33 +1545,25 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'C{r_poste_title}'].alignment = Alignment(horizontal="center")
             r_poste_title += 1
         data_poste_end = r_poste_title - 1
-        # BAR CHART HORIZONTAL - Position G22
         bar_postes = BarChart()
         bar_postes.type = "bar"
         bar_postes.title = "Candidatures par poste"
         bar_postes.style = 10
         bar_postes.width = 18
-        # Hauteur dynamique : 1.2 lignes par poste, minimum 10
         bar_postes.height = max(10, len(sorted_postes) * 1.2)
         bar_values = Reference(ws_stats, min_col=2, min_row=header_poste_row, max_row=data_poste_end)
         bar_cats = Reference(ws_stats, min_col=1, min_row=data_poste_start, max_row=data_poste_end)
         bar_postes.add_data(bar_values, titles_from_data=True)
         bar_postes.set_categories(bar_cats)
         bar_postes.shape = 4
-        # Pas de légende (noms déjà sur l'axe Y)
         bar_postes.legend = None
-        # Étiquettes de valeur sur les barres
         s_postes = bar_postes.series[0]
         s_postes.dLbls = DataLabelList()
         s_postes.dLbls.showVal = True
         s_postes.dLbls.showCatName = False
         s_postes.dLbls.showSerName = False
         s_postes.dLbls.dLblPos = 'outEnd'
-        # Placement : G22
         ws_stats.add_chart(bar_postes, "G22")
-        # =================================================================
-        # SECTION 3 : TAUX DE REUSSITE (lignes 42-...) + BAR CHART en G42
-        # =================================================================
         r_taux_title = 42
         ws_stats[f'A{r_taux_title}'].value = "TAUX DE REUSSITE"
         ws_stats[f'A{r_taux_title}'].font = Font(bold=True, size=13, color=dark_gray, name="Calibri")
@@ -1523,7 +1585,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
             ws_stats[f'B{r_taux_title}'].font = Font(bold=True, size=11, name="Calibri")
             r_taux_title += 1
         data_taux_end = r_taux_title - 1
-        # BAR CHART VERTICAL - Position G42
         bar_taux = BarChart()
         bar_taux.type = "col"
         bar_taux.title = "Taux de reussite par categorie"
@@ -1536,9 +1597,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         bar_taux_cats = Reference(ws_stats, min_col=1, min_row=data_taux_start, max_row=data_taux_end)
         bar_taux.add_data(bar_taux_values, titles_from_data=True)
         bar_taux.set_categories(bar_taux_cats)
-        # Pas de légende (catégories déjà sur l'axe X)
         bar_taux.legend = None
-        # Étiquettes de valeur au-dessus des barres
         s_taux = bar_taux.series[0]
         s_taux.dLbls = DataLabelList()
         s_taux.dLbls.showVal = True
@@ -1546,9 +1605,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         s_taux.dLbls.showSerName = False
         s_taux.dLbls.showPercent = False
         s_taux.dLbls.dLblPos = 'outEnd'
-        # Placement : G42
         ws_stats.add_chart(bar_taux, "G42")
-        # ===== Largeurs colonnes =====
         ws_stats.column_dimensions['A'].width = 42
         ws_stats.column_dimensions['B'].width = 14
         ws_stats.column_dimensions['C'].width = 14
@@ -1556,7 +1613,6 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         ws_stats.column_dimensions['E'].width = 3
         ws_stats.column_dimensions['F'].width = 3
         ws_stats.column_dimensions['G'].width = 5
-        # ===== SAUVEGARDE =====
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
@@ -1565,6 +1621,7 @@ def generate_excel_report_enhanced(candidats, poste_filter=""):
         logger.error(f"Erreur generation Excel: {e}")
         traceback.print_exc()
         return None
+
 def generate_csv_report_enhanced(candidats, poste_filter=""):
     sorted_candidats = sort_candidats(candidats)
     output = io.StringIO()
@@ -1589,6 +1646,7 @@ def generate_csv_report_enhanced(candidats, poste_filter=""):
         synthese_courte = (synthese[:150] + "...") if len(synthese) > 150 else synthese
         writer.writerow([rank, c.get('numero_dossier', ''), c.get('nom', ''), c.get('prenom', ''), c.get('email', ''), c.get('telephone', ''), c.get('poste', ''), statut_visual, c.get('score', 0), c.get('decision', ''), synthese_courte, motif])
     return output.getvalue()
+
 def generate_pdf_report_enhanced(candidats, poste_filter=""):
     if not REPORTLAB_AVAILABLE: return None
     try:
@@ -1647,6 +1705,7 @@ def generate_pdf_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation PDF: {e}")
         return None
+
 def generate_word_report_enhanced(candidats, poste_filter=""):
     if not DOCX_AVAILABLE: return None
     try:
@@ -1702,20 +1761,24 @@ def generate_word_report_enhanced(candidats, poste_filter=""):
     except Exception as e:
         logger.error(f"Erreur generation Word: {e}")
         return None
+
 # =====================================================================
 # ROUTES API
 # =====================================================================
 @app.route('/api/postes', methods=['GET'])
 def get_postes():
     return jsonify({"postes": POSTES, "postes_actifs": POSTES_ACTIFS, "postes_clotures": POSTES_CLOTURES}), 200
+
 @app.route('/api/postes/actifs', methods=['GET'])
 def get_postes_actifs():
     return jsonify(POSTES_ACTIFS), 200
+
 @app.route('/api/grille/<poste>', methods=['GET'])
 def get_grille(poste):
     g = GRILLE.get(poste)
     if not g: return jsonify({'error': 'Poste inconnu', 'postes_disponibles': list(GRILLE.keys())}), 404
     return jsonify(g), 200
+
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 def login():
     if request.method == 'OPTIONS': return '', 204
@@ -1737,6 +1800,7 @@ def login():
         logger.error(f"Erreur login: {e}")
         return jsonify({'error': 'Erreur interne lors de la connexion'}), 500
     return jsonify({'error': 'Identifiants incorrects'}), 401
+
 @app.route('/api/candidats/postuler', methods=['POST'])
 def postuler():
     try:
@@ -1750,16 +1814,16 @@ def postuler():
         if supabase:
             existing = supabase.table('candidats').select('*').eq('email', email).eq('poste', poste).execute()
             if existing.data and len(existing.data) > 0: return jsonify({'error': f'Vous avez deja soumis une candidature pour le poste "{poste}".'}), 409
-        all_candidats = supabase.table('candidats').select('numero_dossier').eq('poste', poste).execute()
-        max_num = 0
-        for c in all_candidats.data:
-            existing_num = c.get('numero_dossier', '')
-            if existing_num:
-                try:
-                    num_val = int(existing_num)
-                    if num_val > max_num: max_num = num_val
-                except ValueError: pass
-        numero_dossier = str(max_num + 1)
+            all_candidats = supabase.table('candidats').select('numero_dossier').eq('poste', poste).execute()
+            max_num = 0
+            for c in all_candidats.data:
+                existing_num = c.get('numero_dossier', '')
+                if existing_num:
+                    try:
+                        num_val = int(existing_num)
+                        if num_val > max_num: max_num = num_val
+                    except ValueError: pass
+            numero_dossier = str(max_num + 1)
         def save_file_to_supabase(field, suffix):
             f = request.files.get(field)
             if f and f.filename and allowed_file(f.filename):
@@ -1802,6 +1866,7 @@ L'equipe RecrutBank"""
     except Exception as e:
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/candidats/statut/<token>', methods=['GET'])
 def get_statut(token):
     if supabase:
@@ -1811,6 +1876,7 @@ def get_statut(token):
             hidden = {'cv_filename', 'lettre_filename', 'attestation_filenames', 'checklist', 'flags_eliminatoires', 'analyse_details', 'score_breakdown'}
             return jsonify({k: v for k, v in data.items() if k not in hidden}), 200
     return jsonify({'error': 'Candidature introuvable'}), 404
+
 @app.route('/api/recruteur/stats', methods=['GET'])
 @jwt_required()
 def get_stats():
@@ -1827,6 +1893,7 @@ def get_stats():
         counts[p] = counts.get(p, 0) + 1
     stats['by_poste'] = [{'poste': p, 'n': n} for p, n in sorted(counts.items(), key=lambda x: -x[1])]
     return jsonify(stats), 200
+
 @app.route('/api/recruteur/postes/stats', methods=['GET'])
 @jwt_required()
 def get_postes_stats():
@@ -1841,6 +1908,7 @@ def get_postes_stats():
         else:
             clotures_count += 1; par_poste_cloture[poste] = par_poste_cloture.get(poste, 0) + 1
     return jsonify({'total': len(keys), 'postes_actifs': {'count': actifs_count, 'liste': POSTES_ACTIFS, 'par_poste': par_poste_actif, 'eligible_reanalyse': True}, 'postes_clotures': {'count': clotures_count, 'liste': POSTES_CLOTURES, 'par_poste': par_poste_cloture, 'eligible_reanalyse': False}}), 200
+
 @app.route('/api/recruteur/candidats', methods=['GET'])
 @jwt_required()
 def list_candidats():
@@ -1869,6 +1937,7 @@ def list_candidats():
                 except Exception: pass
         result.append(c)
     return jsonify(sort_candidats(result)), 200
+
 @app.route('/api/recruteur/candidats/<token>', methods=['GET'])
 @jwt_required()
 def get_candidat_detail(token):
@@ -1884,6 +1953,7 @@ def get_candidat_detail(token):
             try: data[f'{field}_parsed'] = json.loads(data[field])
             except Exception: pass
     return jsonify(data), 200
+
 @app.route('/api/recruteur/candidats/<token>/statut', methods=['PUT'])
 @jwt_required()
 def update_candidat(token):
@@ -1899,6 +1969,7 @@ def update_candidat(token):
     elif statut == "entretien": update_data["decision"] = "Entretien - Decision du recruteur"
     supabase.table('candidats').update(update_data).eq('token', token).execute()
     return jsonify({'message': 'Mis a jour avec succes', 'statut': statut}), 200
+
 @app.route('/api/recruteur/candidats/<token>/analyze', methods=['POST'])
 @jwt_required()
 def trigger_analyze(token):
@@ -1915,6 +1986,7 @@ def trigger_analyze(token):
     supabase.table('candidats').update({"analyse_status": "pending", "analyse_manual_trigger": datetime.datetime.now().isoformat()}).eq('token', token).execute()
     threading.Thread(target=run_analysis_for_candidat, args=(token, cv_fn, lm_fn, att_raw, poste, force), daemon=True).start()
     return jsonify({'message': f'Analyse relancee avec {len(ACTIVE_MODELS)} modele(s)', 'token': token, 'moteur': f"{len(ACTIVE_MODELS)} modeles"}), 202
+
 @app.route('/api/recruteur/reanalyze-status', methods=['GET'])
 @jwt_required()
 def get_reanalyze_status():
@@ -1935,6 +2007,7 @@ def get_reanalyze_status():
     except Exception as e:
         logger.error(f"Erreur reanalyze-status: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-one/<token>', methods=['POST'])
 @jwt_required()
 def reanalyze_one_candidate(token):
@@ -1954,6 +2027,7 @@ def reanalyze_one_candidate(token):
     except Exception as e:
         logger.error(f"Erreur reanalyze-one: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-all', methods=['POST'])
 @jwt_required()
 def reanalyze_all_candidates():
@@ -1993,6 +2067,7 @@ def reanalyze_all_candidates():
     except Exception as e:
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/reanalyze-poste/<poste>', methods=['POST'])
 @jwt_required()
 def reanalyze_by_poste(poste):
@@ -2033,6 +2108,7 @@ def reanalyze_by_poste(poste):
     except Exception as e:
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/cleanup-closed', methods=['POST'])
 @jwt_required()
 def cleanup_closed_statuses():
@@ -2044,6 +2120,7 @@ def cleanup_closed_statuses():
             supabase.table('candidats').update({"analyse_status": "completed"}).eq('token', row['token']).execute()
             fixed += 1
     return jsonify({'message': f'{fixed} dossier(s) de postes clotures stabilises (scores conserves)', 'fixed': fixed, 'postes_concernes': POSTES_CLOTURES}), 200
+
 @app.route('/api/recruteur/uploads/<path:filename>', methods=['GET'])
 @jwt_required()
 def download_upload(filename):
@@ -2061,6 +2138,7 @@ def download_upload(filename):
     except Exception as e:
         logger.error(f"Erreur telechargement upload {filename}: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/export/<fmt>', methods=['GET'])
 @jwt_required()
 def export_candidates(fmt):
@@ -2120,6 +2198,7 @@ def export_candidates(fmt):
         traceback.print_exc()
         logger.error(f"Erreur export: {e}")
         return jsonify({'error': str(e)}), 500
+
 # =====================================================================
 # ZIP : bucket dedie + multipart <=40Mo + memoire-safe + watchdog
 # =====================================================================
@@ -2127,6 +2206,7 @@ ZIP_GC_EVERY = 5
 ZIP_STALE_SECONDS = 180
 ZIP_DEAD_SECONDS = 600
 ZIP_WATCHDOG_EVERY = 60
+
 def _zip_heartbeat(job_id, progress=None, status=None, extra=None):
     if not supabase: return
     payload = {'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
@@ -2137,6 +2217,7 @@ def _zip_heartbeat(job_id, progress=None, status=None, extra=None):
         supabase.table('zip_jobs').update(payload).eq('job_id', job_id).execute()
     except Exception as e:
         logger.warning(f"ZIP heartbeat {job_id} echoue (non bloquant): {e}")
+
 def _storage_upload_retry(bucket, name, payload, attempts=3):
     last = None
     for a in range(attempts):
@@ -2154,6 +2235,7 @@ def _storage_upload_retry(bucket, name, payload, attempts=3):
             logger.warning(f"ZIP upload {name} tentative {a+1}/{attempts} echouee: {e}")
             time.sleep(2 * (a + 1))
     raise RuntimeError(f"Echec upload {name} apres {attempts} tentatives: {last}")
+
 def _build_zip_job_robust(job_id, candidats, poste_filter):
     tmp_path = None
     total = len(candidats)
@@ -2191,7 +2273,7 @@ def _build_zip_job_robust(job_id, candidats, poste_filter):
                         files_missing += 1; logger.warning(f"ZIP {job_id}: {label} manquant {folder}: {e}")
                     finally:
                         if data is not None: del data
-                    gc.collect()
+                        gc.collect()
                 _zip_heartbeat(job_id, progress=idx+1)
                 if (idx+1) % ZIP_GC_EVERY == 0: gc.collect()
                 logger.info(f"ZIP {job_id}: candidat {idx+1}/{total} traite ({folder})")
@@ -2230,6 +2312,7 @@ def _build_zip_job_robust(job_id, candidats, poste_filter):
             try: os.remove(tmp_path)
             except Exception: pass
         gc.collect()
+
 def resume_orphaned_zip_jobs():
     if not supabase: return
     try:
@@ -2263,12 +2346,15 @@ def resume_orphaned_zip_jobs():
             threading.Thread(target=_build_zip_job_robust, args=(job_id, candidats, ''), daemon=True).start()
     except Exception as e:
         logger.error(f"Erreur resume_orphaned_zip_jobs: {e}")
+
 def _zip_watchdog_loop():
     while True:
         time.sleep(ZIP_WATCHDOG_EVERY)
         try: resume_orphaned_zip_jobs()
         except Exception as e: logger.debug(f"ZIP watchdog: {e}")
+
 threading.Thread(target=_zip_watchdog_loop, daemon=True).start()
+
 @app.route('/api/recruteur/dossiers/zip/start', methods=['GET'])
 @jwt_required()
 def start_zip_dossiers():
@@ -2304,6 +2390,7 @@ def start_zip_dossiers():
     except Exception as e:
         logger.error(f"Erreur start ZIP: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/dossiers/zip/status/<job_id>', methods=['GET'])
 @jwt_required()
 def get_zip_status(job_id):
@@ -2316,6 +2403,7 @@ def get_zip_status(job_id):
     except Exception as e:
         logger.error(f"Erreur get_zip_status: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/dossiers/zip/download/<job_id>', methods=['GET'])
 @jwt_required()
 def download_zip_dossiers(job_id):
@@ -2369,6 +2457,7 @@ def download_zip_dossiers(job_id):
     except Exception as e:
         logger.error(f"Erreur download_zip_dossiers: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/dossiers/zip/debug/<job_id>', methods=['GET'])
 @jwt_required()
 def debug_zip_job(job_id):
@@ -2395,6 +2484,7 @@ def debug_zip_job(job_id):
     except Exception as e:
         logger.error(f"Erreur debug_zip_job: {e}")
         return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recruteur/dossiers/zip/jobs', methods=['GET'])
 @jwt_required()
 def list_zip_jobs():
@@ -2405,6 +2495,7 @@ def list_zip_jobs():
     except Exception as e:
         logger.error(f"Erreur list_zip_jobs: {e}")
         return jsonify({'error': str(e)}), 500
+
 # =====================================================================
 # API LECTURE POUR CDOTCHAD (LECTURE SEULE)
 # =====================================================================
@@ -2414,9 +2505,11 @@ def require_cdotchad_read_key():
         logger.warning(f"Tentative d'acces cdotchad avec cle invalide depuis {request.remote_addr}")
         return jsonify({'error': 'Acces refuse. Cle API de lecture invalide.'}), 401
     return None
+
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
     return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.7', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
     auth_error = require_cdotchad_read_key()
@@ -2440,6 +2533,7 @@ def cdotchad_stats():
     except Exception as e:
         logger.error(f"Erreur cdotchad_stats: {e}")
         return jsonify({'error': 'Erreur interne'}), 500
+
 @app.route('/api/cdotchad/candidats', methods=['GET'])
 def cdotchad_list_candidats():
     auth_error = require_cdotchad_read_key()
@@ -2475,6 +2569,7 @@ def cdotchad_list_candidats():
     except Exception as e:
         logger.error(f"Erreur cdotchad_list_candidats: {e}")
         return jsonify({'error': 'Erreur interne'}), 500
+
 @app.route('/api/cdotchad/candidats/<token>', methods=['GET'])
 def cdotchad_candidat_detail(token):
     auth_error = require_cdotchad_read_key()
@@ -2495,17 +2590,20 @@ def cdotchad_candidat_detail(token):
     except Exception as e:
         logger.error(f"Erreur cdotchad_candidat_detail: {e}")
         return jsonify({'error': 'Erreur interne'}), 500
+
 @app.route('/api/cdotchad/postes', methods=['GET'])
 def cdotchad_postes():
     auth_error = require_cdotchad_read_key()
     if auth_error: return auth_error
     return jsonify({'postes_actifs': POSTES_ACTIFS, 'postes_clotures': POSTES_CLOTURES, 'total': len(POSTES)}), 200
+
 # =====================================================================
 # INITIALISATION
 # =====================================================================
 sync_postes_to_memory()
 _ensure_zip_bucket()
 resume_orphaned_zip_jobs()
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=False)
