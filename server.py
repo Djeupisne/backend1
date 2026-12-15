@@ -267,7 +267,7 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
-        'version': 'v15.9-grille-complete',
+        'version': 'v15.10-emojis-robuste',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
@@ -289,7 +289,8 @@ def health_check():
             'import_grille': True,
             'grille_sections_b_c': True,
             'seuil_rejet': True,
-            'version': 'v15.9-grille-complete'
+            'extraction_method': 'emojis',
+            'version': 'v15.10-emojis-robuste'
         }
     }), 200
 
@@ -916,11 +917,15 @@ def delete_poste_config(poste_name):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF (VERSION ROBUSTE)
+# IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF (MÉTHODE EMOJIS)
 # =====================================================================
 @app.route('/api/admin/postes/import-grille', methods=['POST'])
 @jwt_required()
 def import_grille_from_file():
+    """
+    Extrait automatiquement les critères d'une grille depuis un fichier Word ou PDF.
+    Méthode : détection par EMOJIS (🔴🟠🟡⚠️✔️❌ℹ️) comme dans la version qui fonctionnait.
+    """
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     
@@ -953,43 +958,14 @@ def import_grille_from_file():
         return jsonify({'error': f'Erreur lors de l\'import : {str(e)}'}), 500
 
 
-# =====================================================================
-# PARSER ROBUSTE : détection par TITRES DE SECTIONS (pas par emojis)
-# =====================================================================
-
-SECTION_MARKERS = [
-    (r'(?:^|\n)\s*[A-Z]\.\s*(?:Analyse des CV|Lettre de motivation|Évaluation des diplomes|Evaluation des diplomes)', None, 0),
-    (r'(?:^|\n)\s*Crit[èe]res?\s+[ée]liminatoires?(?:\s*[-–—]?\s*(?:rejet\s+imm[ée]diat)?)?', 'eliminatoire', 100),
-    (r'(?:^|\n)\s*Points?\s+[àa]\s+v[ée]rifier\s+(?:dans\s+le\s+CV)?', 'a_verifier', 90),
-    (r'(?:^|\n)\s*Signaux?\s+forts?(?:\s*[-–—]?\s*(?:candidat\s+prioritaire)?)?', 'signaux_forts', 80),
-    (r'(?:^|\n)\s*Points?\s+d\'?attention', 'points_attention', 70),
-    (r'(?:^|\n)\s*Utile\s+si\s*:', 'lettre_utile', 60),
-    (r'(?:^|\n)\s*P[ée]nalisante\s+si\s*:', 'lettre_penalisante', 50),
-    (r'(?:^|\n)\s*Profil\s+cibl[ée]\s*:', 'diplomes_cibles', 40),
-    (r'(?:^|\n)\s*[ÀA]\s+relativiser\s*:', 'diplomes_relativiser', 30),
-    (r'(?:^|\n)\s*Grille\s+de\s+scoring', 'scoring', 20),
-    (r'(?:^|\n)\s*Interpr[ée]tation\s+du\s+score', 'seuils', 10),
-]
-
-ITEM_PATTERN = re.compile(r'^\s*[▸•►▶·\-\–—\*]\s+(.+)$')
-
-SCORING_PATTERNS = [
-    re.compile(r'^(.+?)\s*\|\s*(?:0\s*[-–—]\s*)?(\d+)', re.IGNORECASE),
-    re.compile(r'^(.+?)\s+(?:0\s*[-–—]\s*)?(\d+)(?:\s*$)', re.IGNORECASE),
-]
-
-TOTAL_PATTERN = re.compile(r'(?:TOTAL|Total)\s*(?:\|)?\s*(?:/\s*)?(\d+)', re.IGNORECASE)
-
-SEUIL_PATTERNS = [
-    (re.compile(r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Entretien\s+)?[Pp]rioritaire'), 'prioritaire'),
-    (re.compile(r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:[ÀA]\s+)?[Cc]onvoqu'), 'potentiel'),
-    (re.compile(r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Potentiel|Vivier|R[ée]serve)'), 'potentiel'),
-    (re.compile(r'<\s*(\d+)\s*:\s*[Rr]ejet'), 'rejet'),
-]
-
-
 def parse_grille_from_text(text, filename):
-    lines = [l.strip() for l in text.split('\n') if l.strip()]
+    """
+    Parse intelligent d'une grille de recrutement.
+    MÉTHODE : détection par EMOJIS (🔴🟠🟡⚠️✔️❌ℹ️) + fallback par mots-clés.
+    Conserve les intitulés EXACTS pour le scoring (pas de snake_case).
+    """
+    lines = text.split('\n')
+    lines = [l.strip() for l in lines if l.strip()]
     full_text = '\n'.join(lines)
     
     result = {
@@ -1009,12 +985,14 @@ def parse_grille_from_text(text, filename):
         'diplomes_relativiser': []
     }
     
-    # PHASE 1 : NOM DU POSTE
+    # =================================================================
+    # 1. NOM DU POSTE
+    # =================================================================
     title_patterns = [
         r'(?:Grille\s+de\s+pr[ée]s[ée]lection\s+(?:des\s+CV)?\s*[-–—]?\s*)(.+?)(?:\s*$)',
         r'(?:Crit[èe]res\s+de\s+pr[ée]s[ée]lection\s*(?:des\s+CV)?)\s*[-–—]?\s*(.+?)(?:\s*$)',
-        r'Assistant.*?Manager.*?Chef.*?Cabinet',
         r'^(.+?Chef(?:fe)?\s*(?:de|d\')?\s*[^|\n]+)',
+        r'Assistant.*?Manager.*?Chef.*?Cabinet',
     ]
     for pattern in title_patterns:
         m = re.search(pattern, full_text, re.IGNORECASE)
@@ -1030,181 +1008,164 @@ def parse_grille_from_text(text, filename):
                 result['poste'] = line[:80]
                 break
     
-    # PHASE 2 : LOCALISATION DES SECTIONS PAR TITRES
-    found_markers = []
-    
-    for pattern_str, section_key, priority in SECTION_MARKERS:
-        if section_key is None:
-            continue
-        for m in re.finditer(pattern_str, full_text, re.IGNORECASE):
-            found_markers.append((m.start(), section_key, m.group(0).strip()))
-    
-    found_markers.sort(key=lambda x: x[0])
-    
-    seen_sections = set()
-    unique_markers = []
-    for pos, key, text in found_markers:
-        if key not in seen_sections:
-            seen_sections.add(key)
-            unique_markers.append((pos, key, text))
-    
-    # PHASE 3 : EXTRACTION DU CONTENU DE CHAQUE SECTION
-    def extract_items_from_block(block_text):
-        items = []
-        for line in block_text.split('\n'):
-            line = line.strip()
-            if not line:
-                continue
-            m = ITEM_PATTERN.match(line)
-            if m:
-                item = m.group(1).strip()
-                if len(item) < 15:
-                    continue
-                if len(item) > 500:
-                    continue
-                if '→' in item and 'Absence' in item:
-                    continue
-                if item.startswith('Absence de ces éléments'):
-                    continue
-                items.append(item)
-        return items
-    
-    def extract_block(start_pos, end_pos):
-        return full_text[start_pos:end_pos]
-    
-    for i, (pos, section_key, marker_text) in enumerate(unique_markers):
-        start = pos + len(marker_text)
-        if i + 1 < len(unique_markers):
-            end = unique_markers[i + 1][0]
-        else:
-            end = len(full_text)
-        
-        block = extract_block(start, end)
-        
-        if section_key == 'scoring':
-            parse_scoring_table(block, result)
-        elif section_key == 'seuils':
-            parse_seuils_block(block, result)
-        else:
-            items = extract_items_from_block(block)
-            if items:
-                result[section_key] = items
-    
-    # PHASE 4 : VALIDATION SÉMANTIQUE
-    semantic_rules = {
-        'eliminatoire': {
-            'must_have': ['aucune', 'moins de', 'inférieur', 'incomplet', 'absence', 'niveau de diplôme', 'rejet'],
-            'must_not_have': ['a-t-il', 'a-t-elle', 'poste de', 'maîtrise', 'expérience au sein'],
-        },
-        'a_verifier': {
-            'must_have': ['a-t-il', 'a-t-elle', 'géré', 'préparé', 'tenu', 'assuré', 'encadré', 'évolué'],
-            'must_not_have': ['aucune', 'rejet', 'éliminatoire'],
-        },
-        'signaux_forts': {
-            'must_have': ['poste de', 'expérience au sein', 'secrétariat', 'réalisations', 'anglais', 'formation', 'maîtrise', 'connaissance'],
-            'must_not_have': ['aucune', 'moins de', 'limité', 'mal rédigé'],
-        },
-        'points_attention': {
-            'must_have': ['limité', 'uniquement', 'courtes', 'mal rédigé', 'fautes', 'trous', 'incohérences', 'généralités'],
-            'must_not_have': ['a-t-il', 'poste de chef', 'maîtrise avancée'],
-        },
+    # =================================================================
+    # 2. SECTIONS PAR EMOJIS (🔴🟠🟡⚠️✔️❌ℹ️)
+    # =================================================================
+    emoji_sections = {
+        '🔴': 'eliminatoire',
+        '🟠': 'a_verifier',
+        '🟡': 'signaux_forts',
+        '⚠️': 'points_attention',
+        '⚠': 'points_attention',
+        '✔️': 'lettre_utile',
+        '✔': 'lettre_utile',
+        '❌': 'lettre_penalisante',
+        'ℹ️': 'diplomes_relativiser',
+        'ℹ': 'diplomes_relativiser',
     }
     
-    def validate_item_semantics(item, section_key):
-        rules = semantic_rules.get(section_key, {})
-        item_lower = item.lower()
-        for kw in rules.get('must_not_have', []):
-            if kw in item_lower:
-                return False
-        must_have = rules.get('must_have', [])
-        if must_have:
-            has_any = any(kw in item_lower for kw in must_have)
-            if not has_any:
-                return None
-        return True
+    current_section = None
+    current_items = []
     
-    all_items_by_section = {k: list(v) for k, v in result.items() 
-                           if k in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention']}
+    for line in lines:
+        detected_section = None
+        for emoji, section_key in emoji_sections.items():
+            if emoji in line:
+                detected_section = section_key
+                break
+        
+        if detected_section:
+            if current_section and current_items:
+                result[current_section].extend(current_items)
+            current_section = detected_section
+            current_items = []
+            
+            after_emoji = line.split(emoji, 1)[-1].strip() if emoji in line else ''
+            items_in_title = re.split(r'[▸•►▶·]\s*', after_emoji)
+            for item in items_in_title:
+                item = item.strip()
+                if item and len(item) > 10:
+                    current_items.append(item)
+        elif current_section:
+            item = re.sub(r'^[▸•►▶·\-–—]\s*', '', line).strip()
+            if item and len(item) > 15:
+                current_items.append(item)
     
-    for key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention']:
-        result[key] = []
+    if current_section and current_items:
+        result[current_section].extend(current_items)
     
-    for section_key, items in all_items_by_section.items():
-        for item in items:
-            validation = validate_item_semantics(item, section_key)
-            if validation is False:
-                best_section = None
-                best_score = -1
-                for target_section in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention']:
-                    v = validate_item_semantics(item, target_section)
-                    if v is True:
-                        score = sum(1 for kw in semantic_rules[target_section].get('must_have', []) 
-                                   if kw in item.lower())
-                        if score > best_score:
-                            best_score = score
-                            best_section = target_section
-                if best_section:
-                    result[best_section].append(item)
-                else:
-                    result[section_key].append(item)
-            else:
-                result[section_key].append(item)
-    
-    # PHASE 5 : DÉDOUBLONNAGE
-    for key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention',
-                'lettre_utile', 'lettre_penalisante', 'diplomes_cibles', 'diplomes_relativiser']:
-        seen = set()
-        unique_items = []
-        for item in result[key]:
-            normalized = re.sub(r'\s+', ' ', item.lower()).strip()
-            if normalized not in seen:
-                seen.add(normalized)
-                unique_items.append(item)
-        result[key] = unique_items
-    
-    # PHASE 6 : FALLBACK PAR MOTS-CLÉS
+    # =================================================================
+    # 3. FALLBACK PAR MOTS-CLÉS si emojis non détectés
+    # =================================================================
     if not result['eliminatoire']:
-        result['eliminatoire'] = extract_section_by_keywords_v2(
+        result['eliminatoire'] = extract_section_by_keywords(
             full_text, 
-            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat'],
-            ['points?\s+[àa]\s+v[ée]rifier', 'signaux?\s+forts', 'points?\s+d\'?attention']
+            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat', 'crit[èe]re\s+[ée]liminatoire']
         )
     if not result['a_verifier']:
-        result['a_verifier'] = extract_section_by_keywords_v2(
+        result['a_verifier'] = extract_section_by_keywords(
             full_text,
-            ['points?\s+[àa]\s+v[ée]rifier'],
-            ['signaux?\s+forts', 'points?\s+d\'?attention']
+            ['points?\s+[àa]\s+v[ée]rifier', '[ée]l[ée]ments?\s+que\s+le\s+syst[èe]me']
         )
     if not result['signaux_forts']:
-        result['signaux_forts'] = extract_section_by_keywords_v2(
+        result['signaux_forts'] = extract_section_by_keywords(
             full_text,
-            ['signaux?\s+forts', 'candidat\s+prioritaire'],
-            ['points?\s+d\'?attention']
+            ['signaux?\s+forts', 'candidat\s+prioritaire', 'profil\s+prioritaire']
         )
     if not result['points_attention']:
-        result['points_attention'] = extract_section_by_keywords_v2(
+        result['points_attention'] = extract_section_by_keywords(
             full_text,
-            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance'],
-            []
+            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance', 'alertes?']
         )
     if not result['lettre_utile']:
-        result['lettre_utile'] = extract_section_by_keywords_v2(
-            full_text, ['utile\s+si'], ['p[ée]nalisante']
+        result['lettre_utile'] = extract_section_by_keywords(
+            full_text, ['utile\s+si', 'utiles?\s+si\s*:']
         )
     if not result['lettre_penalisante']:
-        result['lettre_penalisante'] = extract_section_by_keywords_v2(
-            full_text, ['p[ée]nalisante\s+si'], ['profil\s+cibl']
+        result['lettre_penalisante'] = extract_section_by_keywords(
+            full_text, ['p[ée]nalisante\s+si', 'p[ée]nalisantes?\s+si\s*:']
         )
     if not result['diplomes_cibles']:
-        result['diplomes_cibles'] = extract_section_by_keywords_v2(
-            full_text, ['profil\s+cibl[ée]'], ['[àa]\s+relativiser']
+        result['diplomes_cibles'] = extract_section_by_keywords(
+            full_text, ['profil\s+cibl[ée]', 'dipl[ôo]mes?\s+requis', 'niveau\s+de\s+dipl[ôo]me']
         )
     if not result['diplomes_relativiser']:
-        result['diplomes_relativiser'] = extract_section_by_keywords_v2(
-            full_text, ['[àa]\s+relativiser'], []
+        result['diplomes_relativiser'] = extract_section_by_keywords(
+            full_text, ['[àa]\s+relativiser', 'relativis[ée]s?', 'non\s+d[ée]terminant']
         )
     
-    # PHASE 7 : DESCRIPTION
+    # =================================================================
+    # 4. TABLEAU DE SCORING (intitulés EXACTS conservés)
+    # =================================================================
+    scoring_patterns = [
+        r'^(.+?)\s*[|│]\s*(?:0\s*[-–—]\s*(\d+))',
+        r'^(.+?)\s*[|│]\s*(?:/?\s*(\d+))',
+        r'^(.+?)\s+[:\-–—]\s*(?:0\s*[-–—]\s*)?(\d+)(?:\s*$)',
+    ]
+    
+    for line in lines:
+        for pattern in scoring_patterns:
+            m = re.match(pattern, line.strip(), re.IGNORECASE)
+            if m:
+                critere = m.group(1).strip()
+                score_str = m.group(2).strip()
+                try:
+                    score_val = int(score_str)
+                except:
+                    continue
+                
+                if 'total' in critere.lower():
+                    result['score_max_total'] = score_val
+                    continue
+                
+                critere_clean = re.sub(r'\s+', ' ', critere).strip()
+                # ✅ CONSERVATION DU TEXTE EXACT comme clé (pas de snake_case)
+                if 10 < len(critere_clean) < 200:
+                    if critere_clean not in result['scores_max']:
+                        result['scores_max'][critere_clean] = score_val
+                break
+    
+    if not result['scores_max']:
+        n_elim = len(result['eliminatoire'])
+        n_verif = len(result['a_verifier'])
+        n_signaux = len(result['signaux_forts'])
+        if n_elim > 0 or n_verif > 0 or n_signaux > 0:
+            result['scores_max'] = {
+                'Expérience auprès d\'un haut dirigeant': 3,
+                'Pratique de la gouvernance et du suivi des décisions': 3,
+                'Qualité rédactionnelle du CV et de la lettre de motivation': 2,
+                'Secteur d\'expérience': 2,
+                'Cohérence et progression du parcours': 2,
+                'Langues': 1,
+                'Outils numériques et formation complémentaire': 1
+            }
+            result['score_max_total'] = 14
+    
+    # =================================================================
+    # 5. SEUILS D'INTERPRÉTATION (y compris seuil de rejet)
+    # =================================================================
+    seuil_patterns = [
+        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Entretien\s+)?[Pp]rioritaire', 'prioritaire'),
+        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:[ÀA]\s+)?[Cc]onvoqu', 'potentiel'),
+        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Potentiel|Vivier|Reserve)', 'potentiel'),
+        (r'<\s*(\d+)\s*:\s*[Rr]ejet', 'rejet'),
+    ]
+    
+    for pattern, key in seuil_patterns:
+        m = re.search(pattern, full_text)
+        if m:
+            try:
+                val = int(m.group(1))
+                if key == 'rejet':
+                    result['seuil_rejet'] = val
+                elif key in result['seuils']:
+                    result['seuils'][key] = val
+            except:
+                pass
+    
+    # =================================================================
+    # 6. DESCRIPTION
+    # =================================================================
     if not result['description']:
         desc_match = re.search(
             r'(?:Pilotage|Gestion|Supervision|Management|Analyse|Administration|Responsabilit[ée]).{20,150}',
@@ -1216,90 +1177,38 @@ def parse_grille_from_text(text, filename):
     return result
 
 
-def parse_scoring_table(block_text, result):
-    for line in block_text.split('\n'):
-        line = line.strip()
-        if not line:
-            continue
-        
-        total_match = TOTAL_PATTERN.match(line)
-        if total_match:
-            try:
-                result['score_max_total'] = int(total_match.group(1))
-            except:
-                pass
-            continue
-        
-        for pattern in SCORING_PATTERNS:
-            m = pattern.match(line)
-            if m:
-                critere = m.group(1).strip()
-                score_str = m.group(2).strip()
-                try:
-                    score_val = int(score_str)
-                except:
-                    continue
-                
-                critere_clean = re.sub(r'\s+', ' ', critere).strip()
-                critere_clean = re.sub(r'\s*\|\s*$', '', critere_clean).strip()
-                
-                if 10 < len(critere_clean) < 200:
-                    if critere_clean not in result['scores_max']:
-                        result['scores_max'][critere_clean] = score_val
-                break
-
-
-def parse_seuils_block(block_text, result):
-    for pattern, key in SEUIL_PATTERNS:
-        m = pattern.search(block_text)
-        if m:
-            try:
-                val = int(m.group(1))
-                if key == 'rejet':
-                    result['seuil_rejet'] = val
-                elif key in result['seuils']:
-                    result['seuils'][key] = val
-            except:
-                pass
-
-
-def extract_section_by_keywords_v2(text, start_keywords, end_keywords):
+def extract_section_by_keywords(text, keywords):
+    """
+    Extrait une section de texte basée sur des mots-clés.
+    Retourne une liste d'items.
+    """
     items = []
     
-    for keyword in start_keywords:
+    for keyword in keywords:
         pattern = re.compile(keyword, re.IGNORECASE)
         match = pattern.search(text)
         if not match:
             continue
         
         start = match.end()
-        
+        end_patterns = [
+            r'\n\s*(?:🔴|🟠|🟡|⚠️|⚠|✔️|✔|❌|ℹ️|ℹ|B\.|C\.|D\.|Grille|Interpr[ée]tation)',
+            r'\n\s*\|',
+            r'\n\s{2,}\S',
+        ]
         end_pos = len(text)
-        for end_kw in end_keywords:
-            end_pattern = re.compile(end_kw, re.IGNORECASE)
-            end_match = end_pattern.search(text[start:])
-            if end_match:
-                end_pos = min(end_pos, start + end_match.start())
-        
-        for emoji in ['🔴', '🟠', '🟡', '⚠️', '⚠', '✔️', '✔', '❌', 'ℹ️', 'ℹ']:
-            emoji_pos = text.find(emoji, start)
-            if emoji_pos != -1 and emoji_pos < end_pos:
-                end_pos = emoji_pos
-        
-        for marker_pattern, _, _ in SECTION_MARKERS:
-            marker_match = re.search(marker_pattern, text[start:], re.IGNORECASE)
-            if marker_match:
-                end_pos = min(end_pos, start + marker_match.start())
+        for ep in end_patterns:
+            em = re.search(ep, text[start:])
+            if em:
+                end_pos = min(end_pos, start + em.start())
         
         section_text = text[start:end_pos].strip()
         
-        for line in section_text.split('\n'):
-            line = line.strip()
-            m = ITEM_PATTERN.match(line)
-            if m:
-                item = m.group(1).strip()
-                if 15 < len(item) < 500 and item not in items:
-                    items.append(item)
+        raw_items = re.split(r'\s*(?:[▸•►▶·\-–—]|\n)\s*', section_text)
+        for item in raw_items:
+            item = item.strip()
+            if item and len(item) > 15 and item not in items:
+                items.append(item)
         
         if items:
             break
@@ -1716,7 +1625,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'seuil_rejet': seuil_rejet, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.9-grille-complete', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'seuil_rejet': seuil_rejet, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.10-emojis-robuste', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
@@ -2970,7 +2879,7 @@ def require_cdotchad_read_key():
 
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
-    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.9', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.10', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
