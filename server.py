@@ -250,7 +250,7 @@ _DOWNLOAD_SEMAPHORE = threading.Semaphore(DOWNLOAD_MAX_CONCURRENT)
 app = Flask(__name__)
 
 # =====================================================================
-# CORS - Ajoute le domaine de CDOTCHAD si besoin
+# CORS
 # =====================================================================
 ALLOWED_ORIGINS = [
     "https://recrutment.onrender.com",
@@ -258,7 +258,6 @@ ALLOWED_ORIGINS = [
     "https://backend1-fiq5.onrender.com",
     "http://localhost:5000",
     "http://localhost:3000",
-    # "https://cdotchad.com",  # ← Décommente et ajoute le domaine exact de CDOTCHAD
 ]
 CORS(app, resources={
     r"/api/*": {
@@ -285,7 +284,7 @@ def health_check():
     return jsonify({
         'status': 'ok',
         'message': f'RecrutBank API with {len(ACTIVE_MODELS)} moteur(s) actif(s)',
-        'version': 'v15.7-charts-robust',
+        'version': 'v15.8-import-grille',
         'features': {
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
@@ -304,7 +303,8 @@ def health_check():
             'zip_watchdog': True,
             'zip_debug_route': True,
             'failfast_rate_limit': True,
-            'version': 'v15.7-charts-robust'
+            'import_grille': True,
+            'version': 'v15.8-import-grille'
         }
     }), 200
 
@@ -860,7 +860,7 @@ def save_poste_config():
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ MODIFICATION : SUPPRESSION AVEC OPTION FORCE
+# ✅ SUPPRESSION AVEC OPTION FORCE (poste + candidatures)
 # =====================================================================
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
@@ -893,6 +893,297 @@ def delete_poste_config(poste_name):
     except Exception as e:
         logger.error(f"Erreur delete_poste_config: {e}")
         return jsonify({'error': str(e)}), 500
+
+# =====================================================================
+# ✅ IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF
+# =====================================================================
+@app.route('/api/admin/postes/import-grille', methods=['POST'])
+@jwt_required()
+def import_grille_from_file():
+    """
+    Extrait automatiquement les critères d'une grille depuis un fichier Word ou PDF.
+    Reconnaît les sections : éliminatoires, à vérifier, signaux forts, points d'attention,
+    scoring, seuils, et nom du poste.
+    """
+    if not supabase:
+        return jsonify({'error': 'Supabase non configuré'}), 500
+    
+    if 'file' not in request.files:
+        return jsonify({'error': 'Aucun fichier fourni'}), 400
+    
+    file = request.files['file']
+    if not file or not file.filename:
+        return jsonify({'error': 'Nom de fichier manquant'}), 400
+    
+    ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else ''
+    if ext not in ('docx', 'doc', 'pdf'):
+        return jsonify({'error': f'Format non supporté : .{ext}. Utilisez .docx ou .pdf'}), 400
+    
+    try:
+        file_bytes = file.read()
+        full_text = extract_text_robust_from_bytes(file_bytes, file.filename)
+        
+        if not full_text or len(full_text.strip()) < 100:
+            return jsonify({'error': 'Impossible d\'extraire le texte du fichier. Le fichier est peut-être scanné ou corrompu.'}), 400
+        
+        result = parse_grille_from_text(full_text, file.filename)
+        
+        logger.info(f"Import grille réussi depuis {file.filename}: {result.get('poste', 'inconnu')}")
+        return jsonify(result), 200
+        
+    except Exception as e:
+        logger.error(f"Erreur import grille: {e}")
+        traceback.print_exc()
+        return jsonify({'error': f'Erreur lors de l\'import : {str(e)}'}), 500
+
+
+def parse_grille_from_text(text, filename):
+    """
+    Parse intelligent d'une grille de recrutement.
+    Détecte les sections par emojis, mots-clés et patterns.
+    """
+    lines = text.split('\n')
+    lines = [l.strip() for l in lines if l.strip()]
+    full_text = '\n'.join(lines)
+    
+    result = {
+        'poste': '',
+        'description': '',
+        'eliminatoire': [],
+        'a_verifier': [],
+        'signaux_forts': [],
+        'points_attention': [],
+        'scores_max': {},
+        'score_max_total': 14,
+        'seuils': {'prioritaire': 11, 'potentiel': 7},
+        'lettre_utile': [],
+        'lettre_penalisante': [],
+        'diplomes_cibles': [],
+        'diplomes_relativiser': []
+    }
+    
+    # =================================================================
+    # 1. NOM DU POSTE
+    # =================================================================
+    title_patterns = [
+        r'(?:Grille\s+de\s+pr[ée]s[ée]lection\s+(?:des\s+CV)?\s*[-–—]?\s*)(.+?)(?:\s*$)',
+        r'(?:Crit[èe]res\s+de\s+pr[ée]s[ée]lection\s*(?:des\s+CV)?)\s*[-–—]?\s*(.+?)(?:\s*$)',
+        r'^(.+?Chef(?:fe)?\s*(?:de|d\')?\s*[^|\n]+)',
+    ]
+    for pattern in title_patterns:
+        m = re.search(pattern, full_text, re.IGNORECASE)
+        if m:
+            candidate = m.group(1).strip()
+            if len(candidate) > 5 and len(candidate) < 100:
+                result['poste'] = candidate
+                break
+    
+    if not result['poste']:
+        for line in lines[:15]:
+            if any(kw in line for kw in ['Chef', 'Chargé', 'Responsable', 'Analyste', 'Auditeur', 'Archiviste', 'Assistant', 'Assistante']):
+                result['poste'] = line[:80]
+                break
+    
+    # =================================================================
+    # 2. SECTIONS PAR EMOJIS (🔴🟠🟡⚠️) — le plus fiable
+    # =================================================================
+    emoji_sections = {
+        '🔴': 'eliminatoire',
+        '🟠': 'a_verifier',
+        '🟡': 'signaux_forts',
+        '⚠️': 'points_attention',
+        '⚠': 'points_attention',
+    }
+    
+    current_section = None
+    current_items = []
+    
+    for line in lines:
+        detected_section = None
+        for emoji, section_key in emoji_sections.items():
+            if emoji in line:
+                detected_section = section_key
+                break
+        
+        if detected_section:
+            if current_section and current_items:
+                result[current_section].extend(current_items)
+            current_section = detected_section
+            current_items = []
+            
+            after_emoji = line.split(emoji, 1)[-1].strip() if emoji in line else ''
+            items_in_title = re.split(r'[▸•►▶·]\s*', after_emoji)
+            for item in items_in_title:
+                item = item.strip()
+                if item and len(item) > 10:
+                    current_items.append(item)
+        elif current_section:
+            item = re.sub(r'^[▸•►▶·\-–—]\s*', '', line).strip()
+            if item and len(item) > 15:
+                current_items.append(item)
+    
+    if current_section and current_items:
+        result[current_section].extend(current_items)
+    
+    # =================================================================
+    # 3. FALLBACK PAR MOTS-CLÉS si emojis non détectés
+    # =================================================================
+    if not result['eliminatoire']:
+        result['eliminatoire'] = extract_section_by_keywords(
+            full_text, 
+            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat', 'crit[èe]re\s+[ée]liminatoire']
+        )
+    if not result['a_verifier']:
+        result['a_verifier'] = extract_section_by_keywords(
+            full_text,
+            ['points?\s+[àa]\s+v[ée]rifier', '[ée]l[ée]ments?\s+que\s+le\s+syst[èe]me']
+        )
+    if not result['signaux_forts']:
+        result['signaux_forts'] = extract_section_by_keywords(
+            full_text,
+            ['signaux?\s+forts', 'candidat\s+prioritaire', 'profil\s+prioritaire']
+        )
+    if not result['points_attention']:
+        result['points_attention'] = extract_section_by_keywords(
+            full_text,
+            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance', 'alertes?']
+        )
+    
+    # =================================================================
+    # 4. TABLEAU DE SCORING (Critère | Score)
+    # =================================================================
+    scoring_patterns = [
+        r'^(.+?)\s*[|│]\s*(?:0\s*[-–—]\s*(\d+))',
+        r'^(.+?)\s*[|│]\s*(?:/?\s*(\d+))',
+        r'^(.+?)\s+[:\-–—]\s*(?:0\s*[-–—]\s*)?(\d+)(?:\s*$)',
+    ]
+    
+    for line in lines:
+        for pattern in scoring_patterns:
+            m = re.match(pattern, line.strip(), re.IGNORECASE)
+            if m:
+                critere = m.group(1).strip()
+                score_str = m.group(2).strip()
+                try:
+                    score_val = int(score_str)
+                except:
+                    continue
+                
+                if 'total' in critere.lower():
+                    result['score_max_total'] = score_val
+                    continue
+                
+                critere_clean = re.sub(r'\s+', ' ', critere).strip()
+                if len(critere_clean) > 5 and len(critere_clean) < 100:
+                    key = re.sub(r'[^a-z0-9]+', '_', critere_clean.lower()).strip('_')
+                    if key and key not in result['scores_max']:
+                        result['scores_max'][key] = score_val
+                break
+    
+    if not result['scores_max']:
+        n_elim = len(result['eliminatoire'])
+        n_verif = len(result['a_verifier'])
+        n_signaux = len(result['signaux_forts'])
+        if n_elim > 0 or n_verif > 0 or n_signaux > 0:
+            result['scores_max'] = {
+                'experience_poste': 3,
+                'competences_cles': 3,
+                'qualite_cv': 2,
+                'secteur_activite': 2,
+                'coherence_parcours': 2,
+                'langues': 1,
+                'certifications': 1
+            }
+            result['score_max_total'] = 14
+    
+    # =================================================================
+    # 5. SEUILS D'INTERPRÉTATION
+    # =================================================================
+    seuil_patterns = [
+        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Entretien\s+)?[Pp]rioritaire', 'prioritaire'),
+        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:[ÀA]\s+)?[Cc]onvoqu', 'potentiel'),
+        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Potentiel|Vivier|Reserve)', 'potentiel'),
+    ]
+    
+    for pattern, key in seuil_patterns:
+        m = re.search(pattern, full_text)
+        if m and key:
+            try:
+                result['seuils'][key] = int(m.group(1))
+            except:
+                pass
+    
+    # =================================================================
+    # 6. LETTRE DE MOTIVATION
+    # =================================================================
+    result['lettre_utile'] = extract_section_by_keywords(
+        full_text, ['utile\s+si', 'utiles?\s+si\s*:']
+    )
+    result['lettre_penalisante'] = extract_section_by_keywords(
+        full_text, ['p[ée]nalisante\s+si', 'p[ée]nalisantes?\s+si\s*:']
+    )
+    
+    # =================================================================
+    # 7. DIPLÔMES
+    # =================================================================
+    result['diplomes_cibles'] = extract_section_by_keywords(
+        full_text, ['profil\s+cibl[ée]', 'dipl[ôo]mes?\s+requis', 'niveau\s+de\s+dipl[ôo]me']
+    )
+    result['diplomes_relativiser'] = extract_section_by_keywords(
+        full_text, ['[àa]\s+relativiser', 'relativis[ée]s?', 'non\s+d[ée]terminant']
+    )
+    
+    # =================================================================
+    # 8. DESCRIPTION
+    # =================================================================
+    if not result['description']:
+        desc_match = re.search(
+            r'(?:Pilotage|Gestion|Supervision|Management|Analyse|Administration|Responsabilit[ée]).{20,150}',
+            full_text
+        )
+        if desc_match:
+            result['description'] = desc_match.group(0).strip()[:150]
+    
+    return result
+
+
+def extract_section_by_keywords(text, keywords):
+    """
+    Extrait une section de texte basée sur des mots-clés.
+    Retourne une liste d'items.
+    """
+    items = []
+    
+    for keyword in keywords:
+        pattern = re.compile(keyword, re.IGNORECASE)
+        match = pattern.search(text)
+        if not match:
+            continue
+        
+        start = match.end()
+        end_patterns = [
+            r'\n\s*(?:🔴|🟠|🟡|⚠️|⚠|B\.|C\.|D\.|Grille|Interpr[ée]tation)',
+            r'\n\s*\|',
+            r'\n\s{2,}\S',
+        ]
+        end_pos = len(text)
+        for ep in end_patterns:
+            em = re.search(ep, text[start:])
+            if em:
+                end_pos = min(end_pos, start + em.start())
+        
+        section_text = text[start:end_pos].strip()
+        
+        raw_items = re.split(r'\s*(?:[▸•►▶·\-–—]|\n)\s*', section_text)
+        for item in raw_items:
+            item = item.strip()
+            if item and len(item) > 15 and item not in items:
+                items.append(item)
+        
+        if items:
+            break
+    
+    return items
 
 # =====================================================================
 # FONCTIONS UTILITAIRES ANALYSE
@@ -977,7 +1268,7 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
     if not points_forts: return sous_scores, False
     total = sum(sous_scores.values())
     if total > 0: return sous_scores, False
-    keyword_map = {'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'], 'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'], 'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'], 'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'], 'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'], 'qualite_cv': ['cv', 'dossier', 'synthese', 'document'], 'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'], 'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'], 'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'], 'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'], 'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'], 'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'], 'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'], 'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'], 'sql': ['sql', 'base de donnees', 'requetes', 'données'], 'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'], 'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'], 'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'], 'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'], 'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'], 'experience_audit': ['audit', 'controle', 'mission', 'recommandation'], 'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'], 'experience_archivage': ['archivage', 'document', 'ged', 'classification'], 'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'], 'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'], 'lettre_motivation': ['lettre', 'motivation', 'candidature'], 'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'], 'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'], 'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'], 'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'], 'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'], 'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'], 'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais']}
+    keyword_map = {'management': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'supervision', 'lead', 'diriger', 'interim', 'interimaire', 'coordinateur', 'responsable'], 'anglais': ['anglais', 'english', 'bilingue', 'trilingue', 'hsk', 'toefl', 'ielts', 'c1', 'c2', 'certification langue'], 'corporate': ['corporate', 'mnc', 'grandes entreprises', 'multinationale', 'sme', 'pme', 'portefeuille', 'clients', 'business'], 'produits_corporate': ['trade finance', 'cash management', 'credit', 'financement', 'trade', 'cash', 'syndique', 'ligne de tresorerie'], 'coherence_parcours': ['parcours', 'experience', 'annees', 'senior', 'international', 'progression', 'carriere'], 'qualite_cv': ['cv', 'dossier', 'synthese', 'document'], 'certification': ['certification', 'cfa', 'cpa', 'moody', 'itb', 'frankfurt', 'hsk', 'toefl', 'ielts', 'diplome', 'cdcs', 'csdg', 'cgft', 'icc'], 'risque_credit': ['risque', 'npl', 'credit', 'conformite', 'cobac', 'beac', 'impaye', 'provision'], 'cross_selling': ['cross', 'vente croisee', 'wallet', 'partenariat'], 'experience_corporate': ['corporate', 'sme', 'pme', 'entreprises', 'commerciale'], 'experience_corporate_mrc': ['mrc', 'mnc', 'corporate', 'grandes entreprises', 'multinationale'], 'management_equipe_corporate': ['management', 'equipe', 'encadrement', 'directeur', 'chef', 'corporate'], 'experience_finance_data': ['finance', 'data', 'analyse', 'reporting', 'statistique', 'controle'], 'outils_bi': ['power bi', 'tableau', 'dashboards', 'dax', 'power query', 'bi'], 'sql': ['sql', 'base de donnees', 'requetes', 'données'], 'exposition_bancaire': ['banque', 'bancaire', 'flexcube', 't24', 'amplitude', 'core banking'], 'competences_avancees': ['python', 'r ', 'vba', 'etl', 'automatisation', 'modele'], 'experience_credit': ['credit', 'dossier', 'instruction', 'garantie', 'recouvrement'], 'experience_risque': ['risque', 'var', 'stress', 'marche', 'taux', 'change'], 'experience_it': ['reseau', 'it', 'infrastructure', 'cisco', 'vmware', 'serveur', 'virtualisation'], 'experience_audit': ['audit', 'controle', 'mission', 'recommandation'], 'experience_finance': ['finance', 'bilan', 'tresorerie', 'budget', 'reporting'], 'experience_archivage': ['archivage', 'document', 'ged', 'classification'], 'experience_operations': ['compensation', 'operation', 'reconciliation', 'interbancaire'], 'experience_reporting': ['reporting', 'reglementaire', 'prudentiel', 'cobac', 'beac'], 'lettre_motivation': ['lettre', 'motivation', 'candidature'], 'maitrise_instruments_trade': ['trade finance', 'credit documentaire', 'remise', 'garantie', 'instrument documentaire', 'stand-by', 'bid bond', 'performance bond', 'lc', 'letter of credit'], 'connaissance_regles_usances': ['ucp 600', 'urdg 758', 'isp 98', 'incoterms', 'regles et usances', 'usances'], 'conformite_reglementaire': ['lcb-ft', 'kyc', 'beac', 'cemac', 'reglementation des changes', 'apurement', 'domiciliation'], 'maitrise_outils_swift': ['swift', 'mt 700', 'mt 760', 'mt 103', 'systemes bancaires de trade'], 'relation_clientele_entreprises': ['clientele entreprises', 'conseil', 'accompagnement', 'commerce international', 'domiciliation'], 'coherence_progression_parcours': ['parcours', 'progression', 'seniorite', 'responsabilites', 'coherence'], 'qualite_cv_lettre': ['cv', 'lettre', 'motivation', 'resultats chiffres', 'volumes traites', 'delais'], 'experience_aupres_haut_dirigeant': ['agenda', 'deplacement', 'priorite', 'haut dirigeant', 'dg', 'top manager', 'representant', 'assistant', 'secretaire', 'chef de cabinet', 'charge de mission'], 'pratique_gouvernance_suivi_decisions': ['gouvernance', 'ca', 'codir', 'comite', 'convocation', 'proces-verbal', 'pv', 'suivi decision', 'tableau de bord'], 'qualite_redactionnelle_cv_lettre': ['redaction', 'orthographe', 'courrier', 'note', 'synthese', 'correspondance', 'ton institutionnel'], 'secteur_experience': ['banque', 'finance', 'assurance', 'organisation internationale', 'institution publique'], 'langues': ['anglais', 'arabe', 'langue', 'diplome', 'test', 'toefl', 'ielts', 'bilingue'], 'outils_numeriques_formation_complementaire': ['ged', 'agenda partage', 'visioconference', 'tableau de bord', 'gestion de projet', 'gouvernance', 'formation']}
     corrections = []
     for key in list(sous_scores.keys()):
         max_val = grille.get('scores_max', {}).get(key, 1)
@@ -1254,7 +1545,7 @@ def analyze_cv_with_ia_only(cv_text, lettre_text, attestation_texts_list, poste)
     profils = analyse.get('profils_detectes', {})
     banking_years = analyse.get('banking_years', 0)
     anglais_niveau = analyse.get('anglais_niveau', 'non specifie')
-    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.7-charts-robust', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
+    result = {'poste': poste, 'score': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'flags_eliminatoires': flags_elim, 'sous_scores': sous_scores, 'checklist': checklist, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese': analyse.get('synthese_recruteur', ''), 'score_breakdown': {'score_final': score_total, 'score_max': score_max_total, 'decision': decision, 'statut': statut, 'sous_scores': sous_scores, 'seuils': seuils, 'chef_agence_detecte': profils.get('chef_agence', False), 'gestionnaire_portefeuille_detecte': profils.get('gestionnaire_portefeuille', False), 'local_corporate_detecte': profils.get('local_corporate', False), 'mrc_corporate_detecte': profils.get('mrc_corporate', False), 'cross_selling_detecte': profils.get('cross_selling', False), 'banking_years_detecte': banking_years, 'anglais_niveau': anglais_niveau, 'nb_eliminatoires': len(flags_elim), 'eliminatoires_passes': len(flags_elim) == 0, 'grille_version': 'v15.8-import-grille', 'moteur': 'Automatique', 'model_used': used_model, 'coherence_applied': coherence_applied}, 'analyse_details': {'moteur': 'Automatique', 'provider': used_model, 'model_used': used_model, 'sous_scores': sous_scores, 'flags_eliminatoires': flags_elim, 'points_forts': analyse.get('points_forts', []), 'points_vigilance': analyse.get('points_vigilance', []), 'synthese_recruteur': analyse.get('synthese_recruteur', ''), 'profils_detectes': profils, 'banking_years': banking_years, 'diplome_niveau': analyse.get('diplome_niveau', 'Non specifie'), 'anglais_niveau': anglais_niveau, 'coherence_applied': coherence_applied}}
     return result
 
 def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_filenames, poste, force=False):
@@ -1333,7 +1624,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             except: pass
 
 # =====================================================================
-# GENERATION DE RAPPORTS (Excel, CSV, PDF, Word) - GRAPHIQUES ROBUSTES
+# GENERATION DE RAPPORTS (Excel, CSV, PDF, Word)
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
@@ -2508,7 +2799,7 @@ def require_cdotchad_read_key():
 
 @app.route('/api/cdotchad/health', methods=['GET'])
 def cdotchad_health():
-    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.7', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
+    return jsonify({'status': 'ok', 'service': 'RecrutBank - API de consultation', 'version': 'v15.8', 'endpoints': ['/api/cdotchad/stats', '/api/cdotchad/candidats', '/api/cdotchad/candidats/<token>', '/api/cdotchad/postes']}), 200
 
 @app.route('/api/cdotchad/stats', methods=['GET'])
 def cdotchad_stats():
