@@ -16,6 +16,9 @@ try:
 except ImportError:
     pass
 
+# =====================================================================
+# IMPORTS EXTRACTION DE TEXTE
+# =====================================================================
 try:
     import pdfplumber
     PDFPLUMBER_AVAILABLE = True
@@ -32,7 +35,7 @@ try:
     import pytesseract
     from pdf2image import convert_from_bytes
     OCR_AVAILABLE = True
-    logger.info("OCR (pytesseract + pdf2image) disponible pour les PDF scannes")
+    logger.info("OCR (pytesseract + pdf2image) disponible")
 except ImportError:
     OCR_AVAILABLE = False
     logger.warning("OCR non disponible.")
@@ -52,24 +55,21 @@ except ImportError:
 try:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib import colors
-    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak, KeepTogether
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import cm, inch
-    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-    from reportlab.lib import fonts
-    from reportlab.pdfgen import canvas
+    from reportlab.lib.units import cm
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
     REPORTLAB_AVAILABLE = True
 except ImportError:
     REPORTLAB_AVAILABLE = False
 
 try:
     import openpyxl
-    from openpyxl import Workbook, load_workbook
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, GradientFill, colors as xl_colors
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.utils import get_column_letter
     from openpyxl.chart import BarChart, Reference, PieChart
     from openpyxl.chart.label import DataLabelList
-    from openpyxl.chart.series import DataPoint
     OPENPYXL_AVAILABLE = True
 except ImportError:
     OPENPYXL_AVAILABLE = False
@@ -77,7 +77,6 @@ except ImportError:
 try:
     from openai import OpenAI
     OPENAI_AVAILABLE = True
-    logger.info("OpenAI importe avec succes")
 except ImportError as e:
     OPENAI_AVAILABLE = False
     logger.error(f"Erreur import OpenAI: {e}")
@@ -86,13 +85,12 @@ try:
     from google import genai
     from google.genai import types
     GEMINI_AVAILABLE = True
-    logger.info("Google Gemini (genai) importe avec succes")
 except ImportError:
     GEMINI_AVAILABLE = False
     logger.warning("Google Gemini non disponible. pip install google-genai")
 
 # =====================================================================
-# CONFIGURATION & SECURITE
+# CONFIGURATION
 # =====================================================================
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -109,14 +107,10 @@ BREVO_API_KEY = os.getenv('BREVO_API_KEY', '')
 SMTP_FROM = os.getenv('SMTP_FROM', 'RecrutBank RH <oualoumidjeupisne@gmail.com>')
 
 logger.info(f"OPENROUTER_API_KEY: {'Presente' if OPENROUTER_API_KEY else 'Manquante'}")
-logger.info(f"OPENROUTER_REASONING: {'Active' if OPENROUTER_REASONING_ENABLED else 'Desactive'}")
-logger.info(f"DEEPSEEK_API_KEY: {'Presente' if DEEPSEEK_API_KEY else 'Manquante'}")
 logger.info(f"CDOTCHAD_API_KEY: {'Presente' if CDOTCHAD_API_KEY else 'Manquante'}")
-logger.info(f"CDOTCHAD_READ_API_KEY: {'Presente' if CDOTCHAD_READ_API_KEY else 'Manquante'}")
 logger.info(f"OCR Disponible: {'Oui' if OCR_AVAILABLE else 'Non'}")
 logger.info(f"GEMINI_API_KEY: {'Presente' if GEMINI_API_KEY else 'Manquante'}")
 logger.info(f"GROQ_API_KEY: {'Presente' if GROQ_API_KEY else 'Manquante'}")
-logger.info(f"BACKEND_URL (keep-alive): {BACKEND_URL}")
 
 _client = None
 _PROVIDER = "None"
@@ -124,9 +118,6 @@ _MODEL = None
 IA_ANALYSE_ACTIVE = False
 ACTIVE_MODELS = []
 
-# =====================================================================
-# CONFIGURATION MULTI-PROVIDER
-# =====================================================================
 GEMINI_MODELS = [{"name": "Gemini 3.5 Flash", "model": "gemini-3.5-flash", "priority": 1, "supports_reasoning": False}]
 GROQ_MODELS = [
     {"name": "GPT-OSS 120B (Groq)", "model": os.getenv("GROQ_MODEL_1", "openai/gpt-oss-120b"), "priority": 3, "supports_reasoning": False},
@@ -166,7 +157,7 @@ def initialize_ia_clients():
                 if "429" in error_str or "rate limit" in error_str.lower():
                     client = OpenAI(api_key=GROQ_API_KEY, base_url=GROQ_BASE_URL, timeout=IA_MODEL_TIMEOUT)
                     ACTIVE_MODELS.append({"client": client, "model": model_config["model"], "name": f"Groq - {model_config['name']}", "provider": "Groq", "base_url": GROQ_BASE_URL, "priority": model_config.get("priority", 10), "supports_reasoning": model_config.get("supports_reasoning", False), "is_gemini": False})
-                    logger.warning(f"Groq - {model_config['name']} en rate limit (429) — ajoute quand meme")
+                    logger.warning(f"Groq - {model_config['name']} en rate limit (429)")
                 else:
                     logger.warning(f"Groq - {model_config['name']} indisponible: {e}")
     if OPENROUTER_API_KEY:
@@ -182,7 +173,7 @@ def initialize_ia_clients():
                 if "429" in error_str or "rate limit" in error_str.lower():
                     client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL, timeout=IA_MODEL_TIMEOUT)
                     ACTIVE_MODELS.append({"client": client, "model": model_config["model"], "name": f"OpenRouter - {model_config['name']}", "provider": "OpenRouter", "base_url": OPENROUTER_BASE_URL, "priority": model_config.get("priority", 10), "supports_reasoning": model_config.get("supports_reasoning", False), "is_gemini": False})
-                    logger.warning(f"{model_config['name']} en rate limit (429) — ajoute quand meme")
+                    logger.warning(f"{model_config['name']} en rate limit (429)")
                 else:
                     logger.warning(f"{model_config['name']} indisponible: {e}")
     if DEEPSEEK_API_KEY:
@@ -203,12 +194,7 @@ def initialize_ia_clients():
         logger.info(f"{len(ACTIVE_MODELS)} modele(s) actif(s):")
         for m in ACTIVE_MODELS:
             supports = "[LOGIQUE]" if m.get("supports_reasoning", False) and OPENROUTER_REASONING_ENABLED else "[STANDARD]"
-            if m.get("is_gemini"):
-                provider_tag = "Google"
-            elif m.get("provider") == "Groq":
-                provider_tag = "Groq"
-            else:
-                provider_tag = "OpenRouter"
+            provider_tag = "Google" if m.get("is_gemini") else ("Groq" if m.get("provider") == "Groq" else "OpenRouter")
             logger.info(f"   {supports} {provider_tag} - {m['name']} ({m['model']})")
     else:
         IA_ANALYSE_ACTIVE = False
@@ -217,7 +203,7 @@ def initialize_ia_clients():
 initialize_ia_clients()
 
 # =====================================================================
-# KEEP-ALIVE INTERNE
+# KEEP-ALIVE
 # =====================================================================
 def _keep_alive_loop():
     import requests as _rq
@@ -286,7 +272,7 @@ def health_check():
             'ia_available': IA_ANALYSE_ACTIVE,
             'ia_models': active_models,
             'active_models_count': len(ACTIVE_MODELS),
-            'analysis_method': 'Analyse automatique avec Gemini + Groq (ultra-rapide) + OpenRouter fallback + OCR memoire-safe',
+            'analysis_method': 'Analyse automatique avec Gemini + Groq + OpenRouter fallback + OCR memoire-safe',
             'keep_alive': True,
             'resume_interrupted': True,
             'score_consistency_enforced': True,
@@ -333,7 +319,7 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 # =====================================================================
-# UPLOAD SUPABASE AVEC DETECTION MIME
+# UPLOAD SUPABASE
 # =====================================================================
 def upload_file_to_supabase(file_obj, blob_name, content_type=None):
     if not supabase:
@@ -638,7 +624,7 @@ def init_recruteur():
 init_recruteur()
 
 # =====================================================================
-# LISTE DES POSTES (FILET DE SECURITE)
+# LISTE DES POSTES
 # =====================================================================
 POSTES = [
     "Chef de Division Local Corporate", "Chef de Division MRC (Multinationale et Regionale Corporate)",
@@ -717,7 +703,7 @@ GRILLE["Chef de Section Compensation"] = {"eliminatoire": ["Aucune experience en
 GRILLE["Charge(e) d'Administration de Credit"] = {"eliminatoire": ["Aucune experience en administration de credit", "Niveau de diplome inferieur a Bac +3"], "a_verifier": ["A instruit des dossiers de credit", "A assure le suivi administratif des dossiers", "A travaille avec un Core Banking", "A une connaissance des procedures de credit", "A assure le suivi des garanties"], "signaux_forts": ["Experience dans un service credit bancaire", "Connaissance des processus de credit", "Maitrise des outils de gestion de credit", "Autonomie et rigueur demontrees"], "points_attention": ["Profil sans experience bancaire", "Experience uniquement en recouvrement", "CV sans precision sur les types de credits traites"], "seuils": {"prioritaire": 8, "potentiel": 6}, "scores_max": {"experience_credit": 3, "management": 0, "risque_credit": 2, "cross_selling": 0, "coherence_parcours": 2, "qualite_cv": 1, "certification": 1}, "regles_metier": [], "score_max_total": 9, "seuil_rejet": 6, "lettre_utile": [], "lettre_penalisante": [], "diplomes_cibles": [], "diplomes_relativiser": [], "description": "Charge(e) d'Administration de Credit - Gestion des dossiers de credit"}
 
 # =====================================================================
-# GESTION DYNAMIQUE DES POSTES (is_actif par defaut = True)
+# GESTION DYNAMIQUE DES POSTES
 # =====================================================================
 def sync_postes_to_memory():
     global POSTES, POSTES_ACTIFS, POSTES_CLOTURES, GRILLE
@@ -895,7 +881,7 @@ def save_poste_config():
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ SUPPRESSION AVEC OPTION FORCE (poste + candidatures)
+# SUPPRESSION AVEC OPTION FORCE
 # =====================================================================
 @app.route('/api/admin/postes/<poste_name>', methods=['DELETE'])
 @jwt_required()
@@ -930,16 +916,11 @@ def delete_poste_config(poste_name):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ✅ IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF (VERSION AMÉLIORÉE)
+# IMPORT AUTOMATIQUE DE GRILLE DEPUIS WORD/PDF (VERSION ROBUSTE)
 # =====================================================================
 @app.route('/api/admin/postes/import-grille', methods=['POST'])
 @jwt_required()
 def import_grille_from_file():
-    """
-    Extrait automatiquement les critères d'une grille depuis un fichier Word ou PDF.
-    Reconnaît les sections : éliminatoires, à vérifier, signaux forts, points d'attention,
-    scoring (intitulés EXACTS), seuils, lettre (B), diplômes (C), et nom du poste.
-    """
     if not supabase:
         return jsonify({'error': 'Supabase non configuré'}), 500
     
@@ -972,14 +953,42 @@ def import_grille_from_file():
         return jsonify({'error': f'Erreur lors de l\'import : {str(e)}'}), 500
 
 
+# =====================================================================
+# PARSER ROBUSTE : détection par TITRES DE SECTIONS (pas par emojis)
+# =====================================================================
+
+SECTION_MARKERS = [
+    (r'(?:^|\n)\s*[A-Z]\.\s*(?:Analyse des CV|Lettre de motivation|Évaluation des diplomes|Evaluation des diplomes)', None, 0),
+    (r'(?:^|\n)\s*Crit[èe]res?\s+[ée]liminatoires?(?:\s*[-–—]?\s*(?:rejet\s+imm[ée]diat)?)?', 'eliminatoire', 100),
+    (r'(?:^|\n)\s*Points?\s+[àa]\s+v[ée]rifier\s+(?:dans\s+le\s+CV)?', 'a_verifier', 90),
+    (r'(?:^|\n)\s*Signaux?\s+forts?(?:\s*[-–—]?\s*(?:candidat\s+prioritaire)?)?', 'signaux_forts', 80),
+    (r'(?:^|\n)\s*Points?\s+d\'?attention', 'points_attention', 70),
+    (r'(?:^|\n)\s*Utile\s+si\s*:', 'lettre_utile', 60),
+    (r'(?:^|\n)\s*P[ée]nalisante\s+si\s*:', 'lettre_penalisante', 50),
+    (r'(?:^|\n)\s*Profil\s+cibl[ée]\s*:', 'diplomes_cibles', 40),
+    (r'(?:^|\n)\s*[ÀA]\s+relativiser\s*:', 'diplomes_relativiser', 30),
+    (r'(?:^|\n)\s*Grille\s+de\s+scoring', 'scoring', 20),
+    (r'(?:^|\n)\s*Interpr[ée]tation\s+du\s+score', 'seuils', 10),
+]
+
+ITEM_PATTERN = re.compile(r'^\s*[▸•►▶·\-\–—\*]\s+(.+)$')
+
+SCORING_PATTERNS = [
+    re.compile(r'^(.+?)\s*\|\s*(?:0\s*[-–—]\s*)?(\d+)', re.IGNORECASE),
+    re.compile(r'^(.+?)\s+(?:0\s*[-–—]\s*)?(\d+)(?:\s*$)', re.IGNORECASE),
+]
+
+TOTAL_PATTERN = re.compile(r'(?:TOTAL|Total)\s*(?:\|)?\s*(?:/\s*)?(\d+)', re.IGNORECASE)
+
+SEUIL_PATTERNS = [
+    (re.compile(r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Entretien\s+)?[Pp]rioritaire'), 'prioritaire'),
+    (re.compile(r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:[ÀA]\s+)?[Cc]onvoqu'), 'potentiel'),
+    (re.compile(r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Potentiel|Vivier|R[ée]serve)'), 'potentiel'),
+    (re.compile(r'<\s*(\d+)\s*:\s*[Rr]ejet'), 'rejet'),
+]
+
+
 def parse_grille_from_text(text, filename):
-    """
-    Parse intelligent avec 4 phases :
-    1. Localisation stricte par emojis
-    2. Extraction par pattern (▸, •, -)
-    3. Validation sémantique
-    4. Réattribution + dédoublonnage
-    """
     lines = [l.strip() for l in text.split('\n') if l.strip()]
     full_text = '\n'.join(lines)
     
@@ -1000,14 +1009,12 @@ def parse_grille_from_text(text, filename):
         'diplomes_relativiser': []
     }
     
-    # =================================================================
     # PHASE 1 : NOM DU POSTE
-    # =================================================================
     title_patterns = [
         r'(?:Grille\s+de\s+pr[ée]s[ée]lection\s+(?:des\s+CV)?\s*[-–—]?\s*)(.+?)(?:\s*$)',
         r'(?:Crit[èe]res\s+de\s+pr[ée]s[ée]lection\s*(?:des\s+CV)?)\s*[-–—]?\s*(.+?)(?:\s*$)',
-        r'^(.+?Chef(?:fe)?\s*(?:de|d\')?\s*[^|\n]+)',
         r'Assistant.*?Manager.*?Chef.*?Cabinet',
+        r'^(.+?Chef(?:fe)?\s*(?:de|d\')?\s*[^|\n]+)',
     ]
     for pattern in title_patterns:
         m = re.search(pattern, full_text, re.IGNORECASE)
@@ -1023,74 +1030,32 @@ def parse_grille_from_text(text, filename):
                 result['poste'] = line[:80]
                 break
     
-    # =================================================================
-    # PHASE 2 : LOCALISATION STRICTE DES SECTIONS PAR EMOJIS
-    # =================================================================
-    emoji_markers = {
-        '🔴': 'eliminatoire',
-        '🟠': 'a_verifier',
-        '🟡': 'signaux_forts',
-        '⚠️': 'points_attention',
-        '⚠': 'points_attention',
-        '✔️': 'lettre_utile',
-        '✔': 'lettre_utile',
-        '❌': 'lettre_penalisante',
-        'ℹ️': 'diplomes_relativiser',
-        'ℹ': 'diplomes_relativiser',
-    }
+    # PHASE 2 : LOCALISATION DES SECTIONS PAR TITRES
+    found_markers = []
     
-    # Pour les sections B et C, on cherche par mots-clés de titre
-    section_title_markers = {
-        'Utile si': 'lettre_utile',
-        'Pénalisante si': 'lettre_penalisante',
-        'Penalisante si': 'lettre_penalisante',
-        'Profil ciblé': 'diplomes_cibles',
-        'Profil cible': 'diplomes_cibles',
-        'À relativiser': 'diplomes_relativiser',
-        'A relativiser': 'diplomes_relativiser',
-    }
+    for pattern_str, section_key, priority in SECTION_MARKERS:
+        if section_key is None:
+            continue
+        for m in re.finditer(pattern_str, full_text, re.IGNORECASE):
+            found_markers.append((m.start(), section_key, m.group(0).strip()))
     
-    # Trouver toutes les positions d'emojis dans le texte
-    section_positions = []
-    for emoji, section_key in emoji_markers.items():
-        pos = full_text.find(emoji)
-        if pos != -1:
-            section_positions.append((pos, section_key, emoji))
+    found_markers.sort(key=lambda x: x[0])
     
-    # Pour les sections B et C, chercher par titre
-    for title_kw, section_key in section_title_markers.items():
-        pos = full_text.lower().find(title_kw.lower())
-        if pos != -1:
-            # Vérifier qu'on n'a pas déjà cette section via emoji
-            already_has = any(sk == section_key for (_, sk, _) in section_positions)
-            if not already_has:
-                section_positions.append((pos, section_key, title_kw))
+    seen_sections = set()
+    unique_markers = []
+    for pos, key, text in found_markers:
+        if key not in seen_sections:
+            seen_sections.add(key)
+            unique_markers.append((pos, key, text))
     
-    # Trier par position
-    section_positions.sort(key=lambda x: x[0])
-    
-    # Extraire le texte de chaque section (de son marqueur jusqu'au prochain)
-    sections_text = {}
-    for i, (pos, section_key, marker) in enumerate(section_positions):
-        start = pos + len(marker)
-        if i + 1 < len(section_positions):
-            end = section_positions[i + 1][0]
-        else:
-            end = len(full_text)
-        sections_text[section_key] = full_text[start:end]
-    
-    # =================================================================
-    # PHASE 3 : EXTRACTION DES ITEMS PAR PATTERN
-    # =================================================================
-    item_pattern = re.compile(r'^\s*[▸•►▶·\-–—]\s*(.+)$')
-    
-    def extract_items_from_section(section_text):
+    # PHASE 3 : EXTRACTION DU CONTENU DE CHAQUE SECTION
+    def extract_items_from_block(block_text):
         items = []
-        for line in section_text.split('\n'):
+        for line in block_text.split('\n'):
             line = line.strip()
             if not line:
                 continue
-            m = item_pattern.match(line)
+            m = ITEM_PATTERN.match(line)
             if m:
                 item = m.group(1).strip()
                 if len(item) < 15:
@@ -1104,25 +1069,39 @@ def parse_grille_from_text(text, filename):
                 items.append(item)
         return items
     
-    for section_key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention',
-                        'lettre_utile', 'lettre_penalisante', 'diplomes_cibles', 'diplomes_relativiser']:
-        if section_key in sections_text:
-            result[section_key] = extract_items_from_section(sections_text[section_key])
+    def extract_block(start_pos, end_pos):
+        return full_text[start_pos:end_pos]
     
-    # =================================================================
-    # PHASE 4 : VALIDATION SÉMANTIQUE + RÉATTRIBUTION
-    # =================================================================
+    for i, (pos, section_key, marker_text) in enumerate(unique_markers):
+        start = pos + len(marker_text)
+        if i + 1 < len(unique_markers):
+            end = unique_markers[i + 1][0]
+        else:
+            end = len(full_text)
+        
+        block = extract_block(start, end)
+        
+        if section_key == 'scoring':
+            parse_scoring_table(block, result)
+        elif section_key == 'seuils':
+            parse_seuils_block(block, result)
+        else:
+            items = extract_items_from_block(block)
+            if items:
+                result[section_key] = items
+    
+    # PHASE 4 : VALIDATION SÉMANTIQUE
     semantic_rules = {
         'eliminatoire': {
-            'must_have': ['aucune', 'moins de', 'inférieur', 'incomplet', 'absence', 'non', 'pas de', 'niveau de diplôme'],
-            'must_not_have': ['a-t-il', 'a-t-elle', 'expérience au sein', 'poste de', 'maîtrise'],
+            'must_have': ['aucune', 'moins de', 'inférieur', 'incomplet', 'absence', 'niveau de diplôme', 'rejet'],
+            'must_not_have': ['a-t-il', 'a-t-elle', 'poste de', 'maîtrise', 'expérience au sein'],
         },
         'a_verifier': {
             'must_have': ['a-t-il', 'a-t-elle', 'géré', 'préparé', 'tenu', 'assuré', 'encadré', 'évolué'],
             'must_not_have': ['aucune', 'rejet', 'éliminatoire'],
         },
         'signaux_forts': {
-            'must_have': ['poste de', 'expérience au sein', 'secrétariat de', 'réalisations', 'anglais', 'formation', 'maîtrise', 'connaissance'],
+            'must_have': ['poste de', 'expérience au sein', 'secrétariat', 'réalisations', 'anglais', 'formation', 'maîtrise', 'connaissance'],
             'must_not_have': ['aucune', 'moins de', 'limité', 'mal rédigé'],
         },
         'points_attention': {
@@ -1171,9 +1150,7 @@ def parse_grille_from_text(text, filename):
             else:
                 result[section_key].append(item)
     
-    # =================================================================
     # PHASE 5 : DÉDOUBLONNAGE
-    # =================================================================
     for key in ['eliminatoire', 'a_verifier', 'signaux_forts', 'points_attention',
                 'lettre_utile', 'lettre_penalisante', 'diplomes_cibles', 'diplomes_relativiser']:
         seen = set()
@@ -1185,104 +1162,49 @@ def parse_grille_from_text(text, filename):
                 unique_items.append(item)
         result[key] = unique_items
     
-    # =================================================================
-    # PHASE 6 : FALLBACK PAR MOTS-CLÉS (si emojis non détectés)
-    # =================================================================
+    # PHASE 6 : FALLBACK PAR MOTS-CLÉS
     if not result['eliminatoire']:
         result['eliminatoire'] = extract_section_by_keywords_v2(
             full_text, 
-            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat', 'crit[èe]re\s+[ée]liminatoire'],
+            ['crit[èe]res?\s+[ée]liminatoires?', 'rejet\s+imm[ée]diat'],
             ['points?\s+[àa]\s+v[ée]rifier', 'signaux?\s+forts', 'points?\s+d\'?attention']
         )
     if not result['a_verifier']:
         result['a_verifier'] = extract_section_by_keywords_v2(
             full_text,
-            ['points?\s+[àa]\s+v[ée]rifier', '[ée]l[ée]ments?\s+que\s+le\s+syst[èe]me'],
-            ['signaux?\s+forts', 'points?\s+d\'?attention', 'crit[èe]res?\s+[ée]liminatoires?']
+            ['points?\s+[àa]\s+v[ée]rifier'],
+            ['signaux?\s+forts', 'points?\s+d\'?attention']
         )
     if not result['signaux_forts']:
         result['signaux_forts'] = extract_section_by_keywords_v2(
             full_text,
-            ['signaux?\s+forts', 'candidat\s+prioritaire', 'profil\s+prioritaire'],
-            ['points?\s+d\'?attention', 'crit[èe]res?\s+[ée]liminatoires?', 'points?\s+[àa]\s+v[ée]rifier']
+            ['signaux?\s+forts', 'candidat\s+prioritaire'],
+            ['points?\s+d\'?attention']
         )
     if not result['points_attention']:
         result['points_attention'] = extract_section_by_keywords_v2(
             full_text,
-            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance', 'alertes?'],
-            ['crit[èe]res?\s+[ée]liminatoires?', 'points?\s+[àa]\s+v[ée]rifier', 'signaux?\s+forts']
+            ['points?\s+d\'?attention', 'points?\s+de\s+vigilance'],
+            []
+        )
+    if not result['lettre_utile']:
+        result['lettre_utile'] = extract_section_by_keywords_v2(
+            full_text, ['utile\s+si'], ['p[ée]nalisante']
+        )
+    if not result['lettre_penalisante']:
+        result['lettre_penalisante'] = extract_section_by_keywords_v2(
+            full_text, ['p[ée]nalisante\s+si'], ['profil\s+cibl']
+        )
+    if not result['diplomes_cibles']:
+        result['diplomes_cibles'] = extract_section_by_keywords_v2(
+            full_text, ['profil\s+cibl[ée]'], ['[àa]\s+relativiser']
+        )
+    if not result['diplomes_relativiser']:
+        result['diplomes_relativiser'] = extract_section_by_keywords_v2(
+            full_text, ['[àa]\s+relativiser'], []
         )
     
-    # =================================================================
-    # PHASE 7 : TABLEAU DE SCORING (intitulés EXACTS conservés)
-    # =================================================================
-    scoring_patterns = [
-        r'^(.+?)\s*\|\s*(?:0\s*[-–—]\s*(\d+))',
-        r'^(.+?)\s*\|\s*(?:/?\s*(\d+))',
-        r'^(.+?)\s+[:\-–—]\s*(?:0\s*[-–—]\s*)?(\d+)(?:\s*$)',
-    ]
-    
-    for line in lines:
-        for pattern in scoring_patterns:
-            m = re.match(pattern, line.strip(), re.IGNORECASE)
-            if m:
-                critere = m.group(1).strip()
-                score_str = m.group(2).strip()
-                try:
-                    score_val = int(score_str)
-                except:
-                    continue
-                
-                if 'total' in critere.lower():
-                    result['score_max_total'] = score_val
-                    continue
-                
-                critere_clean = re.sub(r'\s+', ' ', critere).strip()
-                # ✅ CONSERVATION DU TEXTE EXACT comme clé (pas de snake_case)
-                if 10 < len(critere_clean) < 200:
-                    # Utiliser le texte exact comme clé (normalisé en minuscules pour unicité)
-                    key = critere_clean
-                    if key not in result['scores_max']:
-                        result['scores_max'][key] = score_val
-                break
-    
-    if not result['scores_max']:
-        result['scores_max'] = {
-            'Expérience auprès d\'un haut dirigeant': 3,
-            'Pratique de la gouvernance et du suivi des décisions': 3,
-            'Qualité rédactionnelle du CV et de la lettre de motivation': 2,
-            'Secteur d\'expérience': 2,
-            'Cohérence et progression du parcours': 2,
-            'Langues': 1,
-            'Outils numériques et formation complémentaire': 1
-        }
-        result['score_max_total'] = 14
-    
-    # =================================================================
-    # PHASE 8 : SEUILS D'INTERPRÉTATION (y compris seuil de rejet)
-    # =================================================================
-    seuil_patterns = [
-        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Entretien\s+)?[Pp]rioritaire', 'prioritaire'),
-        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:[ÀA]\s+)?[Cc]onvoqu', 'potentiel'),
-        (r'(\d+)\s*[-–—]\s*\d+\s*:\s*(?:Potentiel|Vivier|Reserve)', 'potentiel'),
-        (r'<\s*(\d+)\s*:\s*[Rr]ejet', 'rejet'),
-    ]
-    
-    for pattern, key in seuil_patterns:
-        m = re.search(pattern, full_text)
-        if m:
-            try:
-                val = int(m.group(1))
-                if key == 'rejet':
-                    result['seuil_rejet'] = val
-                elif key in result['seuils']:
-                    result['seuils'][key] = val
-            except:
-                pass
-    
-    # =================================================================
-    # PHASE 9 : DESCRIPTION
-    # =================================================================
+    # PHASE 7 : DESCRIPTION
     if not result['description']:
         desc_match = re.search(
             r'(?:Pilotage|Gestion|Supervision|Management|Analyse|Administration|Responsabilit[ée]).{20,150}',
@@ -1294,11 +1216,54 @@ def parse_grille_from_text(text, filename):
     return result
 
 
+def parse_scoring_table(block_text, result):
+    for line in block_text.split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+        
+        total_match = TOTAL_PATTERN.match(line)
+        if total_match:
+            try:
+                result['score_max_total'] = int(total_match.group(1))
+            except:
+                pass
+            continue
+        
+        for pattern in SCORING_PATTERNS:
+            m = pattern.match(line)
+            if m:
+                critere = m.group(1).strip()
+                score_str = m.group(2).strip()
+                try:
+                    score_val = int(score_str)
+                except:
+                    continue
+                
+                critere_clean = re.sub(r'\s+', ' ', critere).strip()
+                critere_clean = re.sub(r'\s*\|\s*$', '', critere_clean).strip()
+                
+                if 10 < len(critere_clean) < 200:
+                    if critere_clean not in result['scores_max']:
+                        result['scores_max'][critere_clean] = score_val
+                break
+
+
+def parse_seuils_block(block_text, result):
+    for pattern, key in SEUIL_PATTERNS:
+        m = pattern.search(block_text)
+        if m:
+            try:
+                val = int(m.group(1))
+                if key == 'rejet':
+                    result['seuil_rejet'] = val
+                elif key in result['seuils']:
+                    result['seuils'][key] = val
+            except:
+                pass
+
+
 def extract_section_by_keywords_v2(text, start_keywords, end_keywords):
-    """
-    Version améliorée : extrait une section entre un mot-clé de début 
-    et le prochain mot-clé de fin (d'une autre section).
-    """
     items = []
     
     for keyword in start_keywords:
@@ -1321,12 +1286,16 @@ def extract_section_by_keywords_v2(text, start_keywords, end_keywords):
             if emoji_pos != -1 and emoji_pos < end_pos:
                 end_pos = emoji_pos
         
+        for marker_pattern, _, _ in SECTION_MARKERS:
+            marker_match = re.search(marker_pattern, text[start:], re.IGNORECASE)
+            if marker_match:
+                end_pos = min(end_pos, start + marker_match.start())
+        
         section_text = text[start:end_pos].strip()
         
-        item_pattern = re.compile(r'^\s*[▸•►▶·\-–—]\s*(.+)$')
         for line in section_text.split('\n'):
             line = line.strip()
-            m = item_pattern.match(line)
+            m = ITEM_PATTERN.match(line)
             if m:
                 item = m.group(1).strip()
                 if 15 < len(item) < 500 and item not in items:
@@ -1464,7 +1433,6 @@ def enforce_score_consistency(sous_scores, points_forts, flags_elim, grille, pos
         'outils_numeriques_et_formation_complementaire': ['ged', 'agenda partage', 'visioconference', 'tableau de bord', 'gestion de projet', 'gouvernance', 'formation', 'outils numeriques'],
         'experience_poste': ['experience', 'poste', 'dirigeant', 'haut dirigeant'],
         'competences_cles': ['competence', 'cle', 'metier', 'technique'],
-        'qualite_cv': ['cv', 'qualite', 'redaction', 'structure'],
         'secteur_activite': ['secteur', 'banque', 'finance', 'assurance'],
         'coherence_parcours': ['coherence', 'parcours', 'stabilite'],
         'langues': ['langue', 'anglais', 'arabe'],
@@ -1606,7 +1574,7 @@ Ne mets JAMAIS tous les sous-scores à 0 si des points forts sont identifiés.""
     return system_prompt, user_message
 
 # =====================================================================
-# FONCTION ANALYSE MULTI-PROVIDER AVEC FAIL-FAST SUR RATE LIMITS
+# FONCTION ANALYSE MULTI-PROVIDER
 # =====================================================================
 def call_ia_model(client, model, system_prompt, user_message, supports_reasoning=False, is_gemini=False):
     for attempt in range(IA_MAX_RETRIES):
@@ -1827,7 +1795,7 @@ def run_analysis_for_candidat(token, cv_filename, lettre_filename, attestation_f
             except: pass
 
 # =====================================================================
-# GENERATION DE RAPPORTS (Excel, CSV, PDF, Word)
+# GENERATION DE RAPPORTS
 # =====================================================================
 def generate_excel_report_enhanced(candidats, poste_filter=""):
     if not OPENPYXL_AVAILABLE:
@@ -2694,7 +2662,7 @@ def export_candidates(fmt):
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# ZIP : bucket dedie + multipart <=40Mo + memoire-safe + watchdog
+# ZIP
 # =====================================================================
 ZIP_GC_EVERY = 5
 ZIP_STALE_SECONDS = 180
@@ -2991,7 +2959,7 @@ def list_zip_jobs():
         return jsonify({'error': str(e)}), 500
 
 # =====================================================================
-# API LECTURE POUR CDOTCHAD (LECTURE SEULE)
+# API LECTURE POUR CDOTCHAD
 # =====================================================================
 def require_cdotchad_read_key():
     key = request.headers.get('X-API-KEY') or request.args.get('api_key')
