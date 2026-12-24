@@ -234,9 +234,9 @@ app = Flask(__name__)
 # CORS
 # =====================================================================
 ALLOWED_ORIGINS = [
-    "https://recrutment.onrender.com",
-    "https://backend1-1-lwnw.onrender.com",
-    "https://backend1-fiq5.onrender.com",
+    "https://recrutment-r6fg.onrender.com",   # ✅ NOUVEAU frontend
+    "https://recrutment.onrender.com",         # ancien (gardez-le 1-2 jours, puis retirez)
+    "https://backend1-5efg.onrender.com",      # nouveau backend
     "http://localhost:5000",
     "http://localhost:3000",
 ]
@@ -1439,7 +1439,7 @@ def call_ia_model(client, model, system_prompt, user_message, supports_reasoning
                 else:
                     logger.warning("   Gemini réponse vide")
             else:
-                payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}], "temperature": 0.1, "max_tokens": 4096, "timeout": IA_MODEL_TIMEOUT, "extra_headers": {"HTTP-Referer": "https://recrutment.onrender.com", "X-Title": "RecrutBank CV Analyzer"}, "response_format": {"type": "json_object"}}
+                payload = {"model": model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}], "temperature": 0.1, "max_tokens": 4096, "timeout": IA_MODEL_TIMEOUT, "extra_headers": {"HTTP-Referer": "https://recrutment-r6fg.onrender.com", "X-Title": "RecrutBank CV Analyzer"}, "response_format": {"type": "json_object"}}
                 logger.info(f"   Tentative {attempt + 1}/{IA_MAX_RETRIES} avec {model} (timeout: {IA_MODEL_TIMEOUT}s)")
                 response = client.chat.completions.create(**payload)
                 if response is None:
